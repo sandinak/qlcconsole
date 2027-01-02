@@ -7,7 +7,7 @@
 */
 (function() {
     var effect = new Object;
-    effect.apiVersion  = 1;
+    effect.apiVersion  = 3;
     effect.name        = "Stutter";
     effect.description = "Plays the last moment of light over and over, like a stuck record";
     effect.author      = "qlcconsole";

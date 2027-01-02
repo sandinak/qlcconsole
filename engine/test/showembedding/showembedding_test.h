@@ -44,6 +44,9 @@ private slots:
     void onlyAScriptGoesInAsOne();
     /** A script with a character XML can't hold comes back byte for byte */
     void aScriptNoXmlCanHoldComesBackExact();
+    /** Save and Collect for Transfer take scripts and pictures, no other
+     *  kind of file */
+    void onlyScriptsAndPicturesAreTaken();
     void aCleanComputerOpensTheShowComplete();
     void installPutsTheShowsCopiesOnThisComputer();
     void identicalCopiesSayNothing();

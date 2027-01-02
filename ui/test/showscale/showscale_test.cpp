@@ -873,6 +873,28 @@ static HeapCount heapInUse()
     return c;
 }
 
+/* What the app keeps, in MB, without what was freed and only waits in the
+   allocator to be used again. That part comes and goes in steps of 10 MB
+   and more, leak or not: on macOS the system takes it back at a moment of
+   its own, never when asked. Seven runs of the same minute on brm (macOS
+   27.2, 2027-01-01) started at 190 to 231 MB of footprint and stepped down
+   to 145 to 154, each at another second, while the heap in use ended within
+   0.05 MB every time (malloc_zone_pressure_relief() gave back nothing). So
+   there the heap in use is the measure. Linux gives it back when asked; its
+   resident set then also has what isn't the heap's (on macOS that part held
+   still at 8 MB, by vmmap). */
+static double keptMB()
+{
+#if defined(Q_OS_MACOS)
+    return heapInUse().mb;
+#else
+#if defined(Q_OS_LINUX) && defined(__GLIBC__)
+    malloc_trim(0);
+#endif
+    return residentMB();
+#endif
+}
+
 /* The Rig Overview on a look that holds still: the first cue going up,
    the engine stopped, so nothing moves. Its frames throw the very same
    rays, so after its first frames it keeps nothing new -- not a landing
@@ -1089,7 +1111,7 @@ void ShowScale_Test::memoryStaysFlatOverAMinute()
     const int perSecond = int(MasterTimer::frequency());
     QElapsedTimer wall;
     wall.start();
-    QList<double> samples;
+    QList<double> samples, kept;
     /* A Debug build (the gate's Qt6 and Werror legs) takes 20 ms a frame
        by hand, a minute of the show a minute of the gate: it runs 20 s of
        the show; Release (the gate's Release leg, CI) the whole minute. */
@@ -1110,7 +1132,10 @@ void ShowScale_Test::memoryStaysFlatOverAMinute()
         }
         QCoreApplication::processEvents();
         if (s % 5 == 4)
+        {
             samples << residentMB();
+            kept << keptMB();
+        }
     }
     const double wallS = wall.elapsed() / 1000.0;
     stopShow();
@@ -1118,20 +1143,25 @@ void ShowScale_Test::memoryStaysFlatOverAMinute()
     QVERIFY(m_loadedMB > 0 && !samples.isEmpty());
     const double growth = samples.last() - m_loadedMB;
     /* A trend, not noise: the second half's peak against the first half's.
-       Freed memory comes and goes in steps (dink: 248, 236, 221, 227 MB);
-       a leak makes each peak higher than the last. */
+       A leak makes each peak higher than the last. Freed memory isn't in it
+       (keptMB()): it comes and goes in steps (dink: 248, 236, 221, 227 MB),
+       and once it only came (brm, 2027-01-01: 216, then 231 and 244 MB in
+       the last quarter minute). */
     double firstPeak = 0, secondPeak = 0;
-    for (int i = 0; i < samples.size(); ++i)
+    for (int i = 0; i < kept.size(); ++i)
     {
-        double &peak = i < samples.size() / 2 ? firstPeak : secondPeak;
-        peak = qMax(peak, samples.at(i));
+        double &peak = i < kept.size() / 2 ? firstPeak : secondPeak;
+        peak = qMax(peak, kept.at(i));
     }
     const double secondHalf = secondPeak - firstPeak;
-    QStringList at;
+    QStringList at, keptAt;
     for (double mb : samples)
         at << QString::number(mb, 'f', 1);
-    REPORT("memory: %.1f MB loaded; every 5 s of the show: %s MB; growth %.1f MB, second half's peak %+.1f MB "
-           "(%d s of show in %.1f s)", m_loadedMB, qPrintable(at.join(' ')), growth, secondHalf, seconds, wallS);
+    for (double mb : kept)
+        keptAt << QString::number(mb, 'f', 1);
+    REPORT("memory: %.1f MB loaded; every 5 s of the show: %s MB, growth %.1f MB; kept, without what was freed: "
+           "%s MB, second half's peak %+.1f MB (%d s of show in %.1f s)", m_loadedMB, qPrintable(at.join(' ')), growth,
+           qPrintable(keptAt.join(' ')), secondHalf, seconds, wallS);
 
     /* newaudio (macOS physical footprint): 124 MB loaded, 205 MB after the
        first 5 s of the show (the views' buffers, the scripts, the faders made

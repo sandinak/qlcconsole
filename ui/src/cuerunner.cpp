@@ -4281,7 +4281,7 @@ void CueRunner::updateStates()
             QTimer::singleShot(0, this, &CueRunner::fitColumns);
         // Follow it when it changes (the list's rule, CueListFollow), never on
         // every refresh: a hand on the list is left alone.
-        const qint64 key = (qint64(cur) << 16) + (curSub + 1) + 1;
+        const qint64 key = qint64(cur) * 65536 + (curSub + 1) + 1;
         if (active != nullptr && key != m_followKey)
         {
             m_followKey = key;

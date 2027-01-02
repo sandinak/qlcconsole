@@ -89,6 +89,12 @@ int DdpPlugin::framesSent(const QString &ip) const
     return m_devices.value(ip).frames;
 }
 
+int DdpPlugin::sendFailures(const QString &ip) const
+{
+    QMutexLocker locker(&m_mutex);
+    return m_devices.value(ip).failures;
+}
+
 /*********************************************************************
  * Outputs
  *********************************************************************/
@@ -352,12 +358,22 @@ void DdpPlugin::sendLocked(const QString &ip, Device &d, int pixel, bool gateOpe
     // 1..15 round and round (0 is "no sequence"); one number for the frame.
     d.seq = quint8(d.seq % 15 + 1);
     const int size = int(d.frame.size());
-    for (int at = 0; at < size; at += maxDataPerPacket)
+    for (int at = 0; at < size; at += m_packetData)
     {
-        const int len = qMin(maxDataPerPacket, size - at);
+        const int len = qMin(m_packetData, size - at);
         const bool last = at + len >= size;
-        m_socket->writeDatagram(packet(d.frame.mid(at, len), quint32(at), pixel, d.seq, last),
-                                to, m_port);
+        const QByteArray pk = packet(d.frame.mid(at, len), quint32(at), pixel, d.seq, last);
+        if (m_socket->writeDatagram(pk, to, m_port) != pk.size())
+        {
+            /* Refused (a full interface queue, no route): said, and not
+               taken as sent -- the frame goes whole with the next write
+               (a WLED shows nothing until the packet with PUSH). The first
+               time, and then now and again, not at 44 frames a second. */
+            if (d.failures++ % 200 == 0)
+                qWarning().noquote() << QStringLiteral("[DDP] a frame to %1:%2 was not sent (%3 so far): %4")
+                                            .arg(ip).arg(m_port).arg(d.failures).arg(m_socket->errorString());
+            return;
+        }
     }
     d.changed = false;
     d.sentAt = now;

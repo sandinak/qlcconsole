@@ -41,6 +41,7 @@ private slots:
 
     void formatLength_data();
     void formatLength();
+    void aDamagedLengthIsStillShown();
     void formatWeight_data();
     void formatWeight();
 

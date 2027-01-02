@@ -95,8 +95,10 @@ puts it back as it was, **Update** keeps them.
 - **Update "name"**: shown when the designer started from a named
   palette. It writes the design into that palette, which changes it
   everywhere it plays.
-- To take an effect to another show, **Export…** it from the effect pane
-  (a portable .qxfx file) and **Import…** it there. The browser's presets —
+- To take an effect to another show, or give it to somebody, **Export…** it
+  from the effect pane (a portable .qxfx file) and **Import…** it there
+  ([Giving an effect to somebody else](#giving-an-effect-to-somebody-else)).
+  The browser's presets —
   the ones that come with qlcconsole and any you saved before — are still
   starting points.
 - **Save to My Effects…** is in the Look Editor with an effect palette
@@ -135,6 +137,25 @@ designer, and beside it in Build ▸ Effects. When some of its settings
 differ from that effect, the line counts them (**based on Fire · 2
 changes**). Hover over the line to see which settings changed, and from
 what.
+
+### Giving an effect to somebody else
+
+**Export…** writes the effect as it is in front of you to a .qxfx file: its
+name, every setting, the words, drawn path or picture it has, and its
+script. **Import…** on the other computer puts it in **My Effects**, ready
+to pick in every show there.
+
+- **One of ours needs no copy.** An effect made with one that comes with
+  qlcconsole plays with the other computer's own version of it. If theirs
+  is too old to have it, Import says the effect needs a newer qlcconsole and
+  leaves everything as it was.
+- **A script of your own goes along.** If they have a different script of
+  the same name, theirs stays as it is and yours is put beside it; the
+  effect you gave them plays yours.
+- **Colors come from the look** it is put on, as with any effect, and so do
+  the lights it plays on and what it is aimed at.
+- A script is a small program. It can't open files or use the network, but
+  take effects only from people you know.
 
 ### How many times it runs
 
@@ -522,6 +543,7 @@ the layer's level like any other.
 | **Fire Spread** | The stage catches fire from the look's Aim target and the fire spreads out until everything burns |
 | **Lightning** | Random storm flashes across the rig |
 | **Lightning Spread** | Lightning from the look's Aim target: one blast out in every direction that flickers out, or a static generator's arcs crawling out from the centre |
+| **Ring** | A ring of light runs out across the lights from a person, or in to them (see [Ring](#ring)). **Stomp** and **Heartbeat** are Ring ready set |
 | **Sparkle** | Random fixtures flash and fade like stars |
 | **Spotlight Chase** | A hot spot chases across the rig, with a dimmer trail |
 | **Wave** | A travelling sine wave across the fixtures |
@@ -852,6 +874,70 @@ cue lets it go.
 | **Core Glow** | Static Generator: how bright the heads at the centre glow between arcs; they never go dark (25%) |
 | **Intensity** | How bright the lightning is, 0 to 100%; a Dimmer look under the effect scales it too (100%) |
 | **Seed** | The same seed gives the same lightning every run (1) |
+
+### Ring
+
+**Ring** sends a ring of light running across the floor, over whatever the
+lights are already doing, and leaves the stage as it was. Two in the list
+are Ring ready set:
+
+- **Stomp** is one hard ring as something is hit: a foot, a staff, a
+  landing. It plays once and lets go.
+- **Heartbeat** is a strong soft ring with a weaker one right behind it,
+  then a rest, again and again.
+
+**Where it starts.** From the layer's **Aim target**, the point
+[Fire Spread](#fire-spread) starts from too: pick it in the effect's
+**Starts from** row. With no target it is centre stage.
+
+**The target ties an effect to a follow spot.** A target that moves takes
+the effect with it. Put a follow spot on the *Witch* and a Heartbeat that
+starts from the *Witch* on another layer, and the rings come from wherever
+the witch has walked to. The **Starts from** list says which targets a
+follow spot in this cue is on, and the follow spot's own page says what
+**Goes with it**. Two follow spots are two targets, so each can have its
+own effect. Fire Spread, Spell Spread, Lightning Spread and Catch's person
+go with their target the same way.
+
+To put a heartbeat round a person a follow spot is on:
+
+1. Aim the follow spot's layer at the person's target.
+2. Add a layer for the lights the rings run over: the steps, the floor
+   pars, the whole stage.
+3. Pick **Heartbeat** as its effect.
+4. Set **Starts from** to the same person. The row then says *moves with
+   the follow spot*.
+
+A ring keeps the place it set out from, as a wave on water does, however
+far the person walks before it is gone. The next one sets out from where
+they are then. With **Direction** on **In** the ring closes on them, and
+follows them while it does.
+
+**Its colour.** With a colour of its own (**Ring** in the Colours row) it
+runs *over* the cue: a light turns to the ring's colour as it passes and
+goes back. **Tail** is a second colour behind it. In a layer with a Colour
+and none of its own, the layer's light *is* the ring: up where the ring is,
+down to **Between Rings** elsewhere. With no colour at all it is white.
+Moving lights take colour and level only and never turn. Relays, flames
+and lasers are left alone.
+
+| Setting | Does |
+|---|---|
+| **Direction** | **Out** from where it starts (the default), or **In** to it from the farthest light |
+| **Beat** | **One Ring** at a time, or a **Heartbeat**: a strong ring and a softer one a third of a second behind it |
+| **Rate** | Rings or heartbeats a second; a beat on a [speed master](#speed-masters) (0.5) |
+| **Ring Time** | Seconds a ring takes to the farthest light (1.5) |
+| **Ring Width** | How wide the ring is on the floor (8') |
+| **Fade With Distance** | How much weaker it is at the farthest light than where it starts (40%) |
+| **Intensity** | How bright it is at its strongest (100%) |
+| **Timing**, **On the Beat** | Rings at the Rate (**Free**, the default), or on the show's tempo: every bar, every 2 beats, every beat or twice a beat |
+| **Reach** | How far it goes, of the way to the farthest light (100%) |
+| **Softness** | 0% is a hard front that dies away behind; 100% swells and fades evenly (60%) |
+| **Between Rings** | In the layer's own Colour: how much of its light stays on where no ring is (0%) |
+
+**Runs: Once** plays one ring, or one heartbeat, and ends when the last of
+it is off the last light. Hit again before that, the first ring runs on out
+while the new one sets off.
 
 ## Position (moving heads)
 
@@ -1614,7 +1700,9 @@ appears in the browser next time the app starts. The script is handed every
 fixture (each head of a pixel fixture), the look's colours and its own
 settings each tick, and returns what each should do. In the Look Editor,
 an Effect look's **Script ▾** has **New Script…** (a new one from a
-template) and **Edit Script…** (the one behind the picked effect). They are
+template) and **Edit Script…** (the one behind the picked effect; for one
+that comes with qlcconsole it offers **Make My Copy** and edits that, since
+the next update would replace changes to ours). They are
 at the **Advanced** [level](getting-started.md#levels): at Student and
 Standard, **Script ▾** holds **More at Advanced…**, which offers the
 switch. Effects already written play at every level. See the

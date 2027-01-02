@@ -113,6 +113,9 @@ private slots:
     /** Functions that would play themselves, straight or round about: cut
      *  where they come round, and only there */
     void aFunctionNeverPlaysItself();
+    /** A sound's volume, an effect's setting and a track's level that are
+     *  no number, or have no end: their defaults */
+    void numbersThatAreNone();
     /** A Show Tree with ids gone, given twice or going round: each its own */
     void aTreesIdsAreItsOwn();
     /** A fixture on a universe the show can't have (past the limit,

@@ -15,6 +15,7 @@
   limitations under the License.
 */
 
+#include <QImageReader>
 #include <QXmlStreamReader>
 #include <QXmlStreamWriter>
 #include <QCryptographicHash>
@@ -108,9 +109,8 @@ namespace
        the show with it, and that must be a script, never some other file. */
     bool isScriptFile(const QString &path)
     {
-        static const qint64 kLargest = 2 * 1024 * 1024;
         const QFileInfo info(path);
-        if (!info.isFile() || info.size() > kLargest
+        if (!info.isFile() || info.size() > EffectScriptCache::kLargestScript
             || info.suffix().compare(QLatin1String("js"), Qt::CaseInsensitive) != 0)
             return false;
         const QString text = QString::fromUtf8(readFile(path));
@@ -282,6 +282,16 @@ bool ShowEmbedding::isShippedScript(const QString &path, bool rgb)
         if (isUnder(path, sys.absoluteFilePath(s)))
             return true;
     return false;
+}
+
+bool ShowEmbedding::isPicture(const QString &path)
+{
+    static const QStringList endings = {
+        QStringLiteral("png"), QStringLiteral("jpg"), QStringLiteral("jpeg"), QStringLiteral("gif"),
+        QStringLiteral("bmp"), QStringLiteral("webp"), QStringLiteral("tif"), QStringLiteral("tiff"),
+        QStringLiteral("heic"), QStringLiteral("svg"), QStringLiteral("pdf")
+    };
+    return endings.contains(QFileInfo(path).suffix().toLower()) || QImageReader(path).canRead();
 }
 
 QString ShowEmbedding::workingDirectory() const
@@ -1081,6 +1091,8 @@ void ShowEmbedding::collect()
             }
             continue;
         }
+        if (!path.endsWith(QLatin1String(".js"), Qt::CaseInsensitive))
+            continue;               // only .js files are scripts
         const bool rgb = EffectScriptCache::isRgbScriptPath(path);
         if (isShippedScript(path, rgb) && !isShowCopy(path))
             continue;
@@ -1833,7 +1845,7 @@ QMap<QString, QString> ShowEmbedding::transferPictures(const QStringList &extra)
             places.insert(abs, rel);     // in the show's folder: the same place
             takenBy.insert(rel, abs);
         }
-        else
+        else if (isPicture(abs))
             elsewhere << abs;
     }
     auto bytesOf = [](const QString &path) {

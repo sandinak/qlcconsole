@@ -87,6 +87,10 @@ def made(kind, out):
             w.setsampwidth(2)
             w.setframerate(8000)
             w.writeframes(bytes(range(256)) * 40)
+    elif kind == "mp3":
+        # Silence: frames of 128 kbit/s at 44.1 kHz, with a name in front.
+        put("a.mp3", b"ID3\x03\x00\x00\x00\x00\x00\x11TIT2\x00\x00\x00\x07\x00\x00\x00Silent" +
+            (b"\xff\xfb\x90\x00" + bytes(413)) * 12)
     elif kind == "corrections":
         put("a.venues.xml", '<?xml version="1.0"?><VenueCorrections Version="1" Show="a.qlcc" Active="Hall"><Venue Name="Hall">'
             '<Fixture ID="0" Pan="1.5" Tilt="-2" X="0.1" Y="0.2" Z="0"/></Venue><Venue Name="Gym"/></VenueCorrections>')
@@ -100,6 +104,27 @@ def made(kind, out):
             '<Attribute ID="Pan" ChannelOffset="3,4"/><Attribute ID="Red" ChannelOffset="5"/></Include><Physical><Bulb Type="LED" '
             'Lumens="9000" ColourTemp="6500"/><Lens Name="PC" Degrees="10~40"/><Weight Kg="12.5"/><Size Height="0.5" Width="0.3" '
             'Depth="0.3"/><Focus Type="Head" PanMax="540" TiltMax="270"/></Physical></Mode><Palettes/></Fixture>')
+    elif kind == "sheet":
+        put("a.xml", '<?xml version="1.0"?><MAGICSHEET SHOWFILE_VERSION="115"><ETCGRAPHICSSCENE><ITEMLIST>'
+            '<ITEM KEY="Triangle" ROT="0" POSX="-540" POSY="40"><ITEMDATA><RECT Y="0" W="40" X="0" H="20"/>'
+            '<MAGICSHEET><TARGET TARGETLISTID="-1" TARGETID="51" TARGETTYPE="20"/><TEXT STR="51"/></MAGICSHEET></ITEMDATA></ITEM>'
+            '<ITEM KEY="Triangle" POSX="-500" POSY="40"><ITEMDATA><MAGICSHEET><TARGET TARGETID="52" TARGETTYPE="20"/></MAGICSHEET></ITEMDATA></ITEM>'
+            '<ITEM KEY="Button" POSX="0" POSY="0"><ITEMDATA><MAGICSHEET><TARGET TARGETLISTID="3" TARGETID="2" TARGETTYPE="6"/></MAGICSHEET></ITEMDATA></ITEM>'
+            '</ITEMLIST></ETCGRAPHICSSCENE></MAGICSHEET>')
+    elif kind == "eos":
+        # The whole sample takes seconds each time: its first few records of each kind.
+        for whole in glob.glob(os.path.join(out, "*.asc")):
+            with open(whole, "rb") as f:
+                records = re.split(rb"\r?\n(?=[^\s!])", f.read())
+            os.remove(whole)
+            seen = collections.Counter()
+            few = []
+            for r in records:
+                word = r.split(None, 1)[0] if r.split() else b""
+                seen[word] += 1
+                if seen[word] <= 5 and len(r) < 2000:
+                    few.append(r)
+            put("few.asc", b"\n".join(few))
     elif kind == "venue":
         put("a.venue", '<?xml version="1.0"?><Venue Version="1"><PowerDistribution><Panel ID="1" Name="A">'
             '<Circuit ID="1" Name="1" Amps="20" Volts="120"/></Panel></PowerDistribution></Venue>')
@@ -158,7 +183,7 @@ def main():
     a = p.parse_args()
     program = os.path.join(os.path.abspath(a.build), "tools/showfuzz/showfuzz")
     env = dict(os.environ, **ENV)
-    env["SHOWFUZZ_AUDIO"] = ":".join(glob.glob(os.path.join(os.path.abspath(a.build), "engine/audio/plugins/*"))[:1])
+    env["SHOWFUZZ_AUDIO"] = os.path.join(os.path.abspath(a.build), "plugins/Audio")
     env["SHOWFUZZ_SHOW"] = os.path.join(REPO, "resources/templates/shows/Theatre-Stage.qlcc")
     faults = 0
     for kind in a.kinds.split(","):

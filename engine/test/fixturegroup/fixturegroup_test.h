@@ -51,6 +51,7 @@ private slots:
     void subGroupTagsCoverGroupZero();
     void aGroupFollowsTheGroupsItIsMadeOf();
     void followingIsSavedAndNeverGoesRound();
+    void aLightOffTheGridTakesAFreeCell();
     void rebuildCompositeReadsItsTags();
     void rebuildCompositeReadsAnOlderShowsTags();
 

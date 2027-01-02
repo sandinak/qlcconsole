@@ -16,6 +16,7 @@
 #include "stagetarget.h"
 #include "blocking.h"
 #include "linecurve.h"
+#include "qlcfile.h"
 
 #define KXMLStageTarget        QStringLiteral("StageTarget")
 #define KXMLStageTargetID      QStringLiteral("ID")
@@ -70,9 +71,9 @@ bool StageTarget::loadXML(QXmlStreamReader &root)
     // than the ID attribute fall back to the id the caller assigned.
     if (a.hasAttribute(KXMLStageTargetID))    m_id   = a.value(KXMLStageTargetID).toUInt();
     if (a.hasAttribute(KXMLStageTargetName))  m_name = a.value(KXMLStageTargetName).toString();
-    if (a.hasAttribute(KXMLStageTargetX))     m_position.setX(a.value(KXMLStageTargetX).toFloat());
-    if (a.hasAttribute(KXMLStageTargetY))     m_position.setY(a.value(KXMLStageTargetY).toFloat());
-    if (a.hasAttribute(KXMLStageTargetZ))     m_position.setZ(a.value(KXMLStageTargetZ).toFloat());
+    if (a.hasAttribute(KXMLStageTargetX))     m_position.setX(float(QLCFile::number(a.value(KXMLStageTargetX))));
+    if (a.hasAttribute(KXMLStageTargetY))     m_position.setY(float(QLCFile::number(a.value(KXMLStageTargetY))));
+    if (a.hasAttribute(KXMLStageTargetZ))     m_position.setZ(float(QLCFile::number(a.value(KXMLStageTargetZ))));
     if (a.hasAttribute(KXMLStageTargetColor)) m_color = QColor(a.value(KXMLStageTargetColor).toString());
     if (a.hasAttribute(KXMLStageTargetLocked)) m_locked = (a.value(KXMLStageTargetLocked).toString() == "true");
     if (a.hasAttribute(KXMLStageTargetLayerId)) m_layerId = a.value(KXMLStageTargetLayerId).toUInt();
@@ -80,15 +81,15 @@ bool StageTarget::loadXML(QXmlStreamReader &root)
     if (a.hasAttribute(KXMLStageTargetKind))
         m_kind = stringToKind(a.value(KXMLStageTargetKind).toString());
     if (a.hasAttribute(KXMLStageTargetAimHeight))
-        m_aimHeightOverride = a.value(KXMLStageTargetAimHeight).toFloat();
+        m_aimHeightOverride = float(QLCFile::number(a.value(KXMLStageTargetAimHeight)));
     if (a.hasAttribute(KXMLStageTargetPersonHeight))
-        m_personHeight = a.value(KXMLStageTargetPersonHeight).toFloat();
+        m_personHeight = float(QLCFile::number(a.value(KXMLStageTargetPersonHeight)));
     if (a.hasAttribute(KXMLStageTargetCostume))
         m_costume = QColor(a.value(KXMLStageTargetCostume).toString());
     if (a.hasAttribute(KXMLStageTargetPeople))
         setPerformerCount(a.value(KXMLStageTargetPeople).toInt());
     if (a.hasAttribute(KXMLStageTargetSpread))
-        setHeightSpread(a.value(KXMLStageTargetSpread).toFloat());
+        setHeightSpread(float(QLCFile::number(a.value(KXMLStageTargetSpread))));
     if (a.hasAttribute(KXMLStageTargetSeed))
         m_seed = a.value(KXMLStageTargetSeed).toUInt();
     if (a.hasAttribute(KXMLStageTargetBoundType))
@@ -96,12 +97,12 @@ bool StageTarget::loadXML(QXmlStreamReader &root)
     if (a.hasAttribute(KXMLStageTargetBoundId))
         m_boundId = a.value(KXMLStageTargetBoundId).toUInt();
     if (a.hasAttribute(KXMLStageTargetRotation))
-        m_rotation = a.value(KXMLStageTargetRotation).toFloat();
+        m_rotation = float(QLCFile::number(a.value(KXMLStageTargetRotation)));
     if (a.hasAttribute(KXMLStageTargetLitBy))
         m_litBy = a.value(KXMLStageTargetLitBy).toUInt();
     if (a.hasAttribute(KXMLStageTargetW) || a.hasAttribute(KXMLStageTargetD))
-        m_footprint = QSizeF(a.value(KXMLStageTargetW).toDouble(),
-                             a.value(KXMLStageTargetD).toDouble());
+        m_footprint = QSizeF(QLCFile::number(a.value(KXMLStageTargetW)),
+                             QLCFile::number(a.value(KXMLStageTargetD)));
 
     /* A line's points are child elements, relative to X/Y/Z. A build that
        predates lines skips them (and reads Kind="line" as a plain mark), so
@@ -113,9 +114,9 @@ bool StageTarget::loadXML(QXmlStreamReader &root)
         if (root.name() == KXMLStageTargetLinePoint)
         {
             const QXmlStreamAttributes pa = root.attributes();
-            pts << QVector3D(pa.value(KXMLStageTargetX).toFloat(),
-                             pa.value(KXMLStageTargetY).toFloat(),
-                             pa.value(KXMLStageTargetZ).toFloat());
+            pts << QVector3D(float(QLCFile::number(pa.value(KXMLStageTargetX))),
+                             float(QLCFile::number(pa.value(KXMLStageTargetY))),
+                             float(QLCFile::number(pa.value(KXMLStageTargetZ))));
         }
         else if (root.name() == KXMLStageTargetBlocked)
         {
@@ -137,24 +138,24 @@ bool StageTarget::loadXML(QXmlStreamReader &root)
                 || ba.hasAttribute(KXMLStageTargetDZ))
             {
                 b.hasOffset = true;
-                b.offset = QVector3D(ba.value(KXMLStageTargetDX).toFloat(),
-                                     ba.value(KXMLStageTargetDY).toFloat(),
-                                     ba.value(KXMLStageTargetDZ).toFloat());
+                b.offset = QVector3D(float(QLCFile::number(ba.value(KXMLStageTargetDX))),
+                                     float(QLCFile::number(ba.value(KXMLStageTargetDY))),
+                                     float(QLCFile::number(ba.value(KXMLStageTargetDZ))));
             }
             if (ba.hasAttribute(KXMLStageTargetW) || ba.hasAttribute(KXMLStageTargetD))
             {
                 b.hasFootprint = true;
-                b.footprint = QSizeF(ba.value(KXMLStageTargetW).toDouble(),
-                                     ba.value(KXMLStageTargetD).toDouble());
+                b.footprint = QSizeF(QLCFile::number(ba.value(KXMLStageTargetW)),
+                                     QLCFile::number(ba.value(KXMLStageTargetD)));
             }
             while (root.readNextStartElement())
             {
                 if (root.name() == KXMLStageTargetLinePoint)
                 {
                     const QXmlStreamAttributes pa = root.attributes();
-                    b.linePoints << QVector3D(pa.value(KXMLStageTargetX).toFloat(),
-                                              pa.value(KXMLStageTargetY).toFloat(),
-                                              pa.value(KXMLStageTargetZ).toFloat());
+                    b.linePoints << QVector3D(float(QLCFile::number(pa.value(KXMLStageTargetX))),
+                                              float(QLCFile::number(pa.value(KXMLStageTargetY))),
+                                              float(QLCFile::number(pa.value(KXMLStageTargetZ))));
                 }
                 root.skipCurrentElement();
             }

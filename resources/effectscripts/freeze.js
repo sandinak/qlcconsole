@@ -6,7 +6,7 @@
 */
 (function() {
     var effect = new Object;
-    effect.apiVersion  = 1;
+    effect.apiVersion  = 3;
     effect.name        = "Freeze";
     effect.description = "Holds every light as it was at the press, while the show goes on underneath";
     effect.author      = "qlcconsole";

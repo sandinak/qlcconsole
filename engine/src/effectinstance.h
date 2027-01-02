@@ -104,6 +104,10 @@ public:
         bool    tape = false;    // light the show had (OutputTape): written over the other
                                  // effects, on a fader the tape does not record
         bool    fine = false;    // the tape's: the low byte of the write before it
+        bool    mixed = false;   // the script's own "mix": over what is under it, by
+        bool    shared = false;  //      on the one dimmer of all its fixture's cells (SharedDimmer)
+        float   mix = 1.0f;      //      this much (depth starts as this, and the
+                                 //      effect's own fade takes its share of it)
     };
 
     EffectInstance(Doc *doc, quint32 sceneId, quint32 effectPaletteId);
@@ -488,6 +492,13 @@ private:
     QJSValue buildFixturesArray(const QList<EffectCell> &cells, int gridCols, int gridRows);
     struct FixtureFacts;
     void readFixtureFacts(const Fixture *fxi, FixtureFacts &f) const;
+    /** Where a cell stands: its own place for a pixel fixture's head (asked
+     *  once a fixture, kept in @p headsAt), its middle for a one-head light. */
+    QVector3D headPlace(const EffectCell &cell, const FixtureFacts &f,
+                        QHash<quint32, QVector<QVector3D>> &headsAt) const;
+    /** effect.startPoint: "_startFrom", "_startOrder" and "_startFar",
+     *  worked out again when the start or the heads' places changed. */
+    void measureFromStart(const QList<EffectCell> &cells, bool placesChanged);
     /* Both fill @p obj, making it the first time: a member's aim object is
        kept and changed in place, so the cells that hold it are told once
        and not again (naming a property on 6,144 cells a tick was most of
@@ -633,6 +644,9 @@ private:
          *  script sees them: made once, changed in place. */
         QJSValue lastSpotObj, lookAimObj;
         QVector<int> arms;              //!< AimSolver::arms(): each aimed on its own
+        /** The one dimmer over heads that each have a colour (a bar of
+         *  pixels, two arms): QLCChannel::invalid() when there is none. */
+        quint32 sharedDimmer = QLCChannel::invalid();
         /** This head's own channels, with the whole fixture's for a head
          *  that has none: read off the mode when the fixture changes, not
          *  once a head a tick (a QLCFixtureHead copy is six containers). */
@@ -705,6 +719,12 @@ private:
     QHash<quint32, qint64> m_leaving;   //!< setLeaving()
     QString m_scriptPath;
     bool m_letGoAsTail = false;     //!< setLetGoAsTail()
+    /** The answer's "mix": its writes from @p from on, only that far over
+     *  what is under them; letGoOfMixed(): those it had to scale instead,
+     *  put out once it is done with them. */
+    void mixOver(QList<DmxWrite> &writes, int from, float mix, Fixture *fxi,
+                 const QList<quint32> &headChannels, quint32 sharedDimmer) const;
+    void letGoOfMixed(QList<DmxWrite> &writes) const;
     /** A tail's look on the heads its wave plays: @p writes gains what the
      *  look set there and the wave does not (DmxWrite::heldWith). */
     void holdLookUnderTail(QList<DmxWrite> &writes) const;
@@ -788,6 +808,13 @@ private:
     mutable QByteArray m_tapeFrame;         ///< the last one played off m_reel: this tick's...
     mutable int m_tapeFrameUniverse = -1;   ///< ...of this universe (-1: none)
     mutable qint64 m_tapeFrameAt = 0;       ///< ...and this moment
+    QVector3D        m_startAt;             //!< where it starts from now (measureFromStart())
+    bool             m_startAimed = false, m_startBuilt = false;
+    QVector<QPointF> m_startPlaces;         //!< where each cell stands on the floor (metres)
+    QVector<qint32>  m_startHeads;          //!< the cells there are
+    double           m_startFar = 0.0;
+    QJSValue         m_startFrom, m_startOrder;
+    mutable QHash<quint64, QPair<DmxWrite, int>> m_mixedLast;   //!< mixOver()'s scaled ones, and the ticks since
     std::unique_ptr<LightCatch> m_catch;
     qint64           m_caughtMs = -1;
     mutable double   m_startBeat = 0;

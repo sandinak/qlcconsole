@@ -20,6 +20,7 @@
 #include <QtTest>
 #include <QXmlStreamReader>
 #include <QMessageBox>
+#include <QRegularExpression>
 #include <QSettings>
 #include <QTimer>
 #include <QMap>
@@ -187,6 +188,67 @@ void RoundTrip_Test::nothingIsLost()
         if (!one.contains(it.key()))
             changed << QStringLiteral("%1 is new").arg(it.key().left(300));
     QVERIFY2(changed.isEmpty(), qPrintable(changed.mid(0, 20).join(QLatin1Char('\n'))));
+}
+
+void RoundTrip_Test::numbersNoStageHas_data()
+{
+    QTest::addColumn<QString>("path");
+    QTest::addColumn<QString>("number");
+    // Between them: trusses, pipes, platforms, scenery, targets, the house.
+    QStringList files { "resources/templates/shows/Rock-Band-Stage.qlcc", "resources/templates/shows/Theatre-Stage.qlcc" };
+    if (!qEnvironmentVariableIsEmpty("ROUNDTRIP_ALL"))
+        files << "test-workspaces/stage-structures-demo.qxw";       // towers too, and 20 s
+    for (const QString &file : std::as_const(files))
+        for (const char *number : { "nan", "-inf", "1e300" })
+            QTest::addRow("%s %s", number, qPrintable(file)) << QStringLiteral(QLC_TEST_RESOURCE_ROOT "../") + file << QString::fromLatin1(number);
+}
+
+void RoundTrip_Test::numbersNoStageHas()
+{
+    QFETCH(QString, path);
+    QFETCH(QString, number);
+    QFile f(path);
+    QVERIFY(f.open(QIODevice::ReadOnly));
+    QString xml = QString::fromUtf8(f.readAll());
+    f.close();
+    const qsizetype from = xml.indexOf(QLatin1String("<Monitor")), to = xml.indexOf(QLatin1String("</Monitor>"));
+    QVERIFY(from > 0 && to > from);
+    // Each number but those that say which: an ID, a fixture, a layer, a colour.
+    static const QRegularExpression value(QStringLiteral(" (\\w+)=\"-?[0-9]+(\\.[0-9]+)?\""));
+    static const QRegularExpression which(QStringLiteral("ID|Fixture|Head|Group|Layer|Color|Mode|Type|Kind"));
+    QString stage;
+    qsizetype at = from;
+    int changed = 0;
+    for (auto it = value.globalMatch(xml.mid(from, to - from)); it.hasNext(); )
+    {
+        const QRegularExpressionMatch m = it.next();
+        if (m.captured(1).contains(which))
+            continue;
+        stage += xml.mid(at, from + m.capturedStart() - at) + QStringLiteral(" %1=\"%2\"").arg(m.captured(1), number);
+        at = from + m.capturedEnd();
+        ++changed;
+    }
+    QVERIFY(changed > 50);
+    xml = xml.left(from) + stage + xml.mid(at);
+
+    QTemporaryDir dir;
+    const QString damaged = dir.filePath("Damaged.qlcc"), again = dir.filePath("Again.qlcc");
+    QFile d(damaged);
+    QVERIFY(d.open(QIODevice::WriteOnly) && d.write(xml.toUtf8()) > 0);
+    d.close();
+    QCOMPARE(m_app->loadXML(damaged), QFile::NoError);
+    QTest::qWait(50);
+    QCOMPARE(m_app->saveXML(again), QFile::NoError);
+    m_app->clearDocument();
+
+    QFile a(again);
+    QVERIFY(a.open(QIODevice::ReadOnly));
+    const QString saved = QString::fromUtf8(a.readAll());
+    static const QRegularExpression none(QStringLiteral("<[^>]*=\"(-?nan|-?inf|-?[0-9.]+e\\+[0-9]+)\"[^>]*>"));
+    QStringList left;
+    for (auto it = none.globalMatch(saved); it.hasNext(); )
+        left << it.next().captured(0).left(300);
+    QVERIFY2(left.isEmpty(), qPrintable(QStringLiteral("%1:\n").arg(left.size()) + left.mid(0, 40).join(QLatin1Char('\n'))));
 }
 
 void RoundTrip_Test::damagedShowsNeverStopTheApp()

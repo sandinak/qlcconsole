@@ -1819,6 +1819,10 @@ void FixtureFields::readSprinkleSegments()
     QNetworkRequest req(QUrl(WledConfigCheck::baseUrl(ip) + QStringLiteral("/json/state")));
     req.setTransferTimeout(4000);
     QNetworkReply *reply = m_nam->get(req);
+    // Greyed with the keyboard on it, Qt gives that to the next button, and
+    // Return or Space would be Write Segments: the window takes it.
+    if (m_sprRead->window()->focusWidget() == m_sprRead)
+        m_sprRead->window()->setFocus(Qt::OtherFocusReason);
     m_sprRead->setEnabled(false);
     m_sprNote->setProperty("sprinkleReading", true);
     m_sprNote->setText(tr("Reading the segments from %1…").arg(ip));

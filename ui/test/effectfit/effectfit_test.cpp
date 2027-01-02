@@ -25,6 +25,9 @@
 #include <QLabel>
 #include <QJSEngine>
 #include <QTabBar>
+#include <QPlainTextEdit>
+#include <QPushButton>
+#include <QTemporaryDir>
 
 #include "../../../engine/test/common/stdprelude.h"
 #define private public
@@ -36,6 +39,7 @@
 #include "effectscript.h"
 #include "effectorigin.h"
 #include "effectfit.h"
+#include "effectscripteditor.h"
 #include "qlcfixturedef.h"
 #include "qlcfixturemode.h"
 #include "qlccapability.h"
@@ -353,6 +357,36 @@ void EffectFit_Test::rewindPreviewsAShowRunBackwards()
     at("Echo", 2.1, &echoes);
     at("Rewind", 2.1, &plain);
     QVERIFY2(echoes > plain + 1, qPrintable(QString("%1 lit, %2 without").arg(echoes).arg(plain)));
+}
+
+/* An effect that measures from where it starts has a preview too: a Ring runs
+   out from the middle of the row, dark on both sides of it. */
+void EffectFit_Test::ringPreviewsItsRingGoingOut()
+{
+    LookEditor ed(m_doc);
+    QLCPalette *look = new QLCPalette(QLCPalette::Effect, m_doc);
+    QVERIFY(m_doc->addPalette(look));
+    ed.setPalette(look->id());
+    EffectBrowser *browser = ed.m_effectBrowser;
+    QVERIFY(browser != nullptr);
+    const QString path = m_doc->effectScriptRunner()->cache()->scriptPath("Ring");
+    QVERIFY(!path.isEmpty());
+    QSet<int> out;          // how far from the middle the brightest was
+    bool dark = false;
+    QTRY_VERIFY_WITH_TIMEOUT([&]() {
+        const QVector<QColor> l = browser->previewFrame(path).lights;
+        const int half = int(l.size()) / 2;
+        int at = half;
+        for (int i = half; i < l.size(); ++i)
+            if (l.at(i).value() > l.at(at).value())
+                at = i;
+        if (half > 0 && l.at(at).value() > 60)
+        {
+            out << at - half;
+            dark = dark || l.at(half).value() < 10 || l.last().value() < 10;
+        }
+        return out.size() >= 4 && dark;
+    }(), 6000);
 }
 
 void EffectFit_Test::noTargetsListsEverything()
@@ -741,6 +775,39 @@ void EffectFit_Test::aTabNamedWithAnAmpersandShowsIt()
     QVERIFY(browser->list()->count() > 0);
     browser->reload();
     QCOMPARE(browser->tabs()->currentIndex(), tab);         // still open there
+}
+
+void EffectFit_Test::aFileTooBigForAScriptIsLeftAlone()
+{
+    QTemporaryDir dir;
+    const QByteArray script = "(function() { return { tick: function() { return [{ gobo: 1 }]; } }; })()\n";
+    const auto write = [&dir](const QString &name, const QByteArray &text) {
+        QFile f(dir.filePath(name));
+        return f.open(QIODevice::WriteOnly) && f.write(text) == text.size();
+    };
+    QVERIFY(write("script.js", script));
+    QVERIFY(write("big.js", script + QByteArray(3 * 1024 * 1024, ' ')));
+
+    QVERIFY(EffectFit::scriptNeed({}, dir.filePath("script.js")).gobo);
+    QVERIFY(!EffectFit::scriptNeed({}, dir.filePath("big.js")).gobo);
+
+    const auto save = [](const EffectScriptEditor &editor) -> QPushButton * {
+        for (QPushButton *b : editor.findChildren<QPushButton *>())
+        {
+            if (b->text() == "Save")
+                return b;
+        }
+        return nullptr;
+    };
+    EffectScriptEditor small(dir.filePath("script.js"), m_doc);
+    QCOMPARE(small.findChild<QPlainTextEdit *>()->toPlainText().toUtf8(), script);
+    QVERIFY(save(small) != nullptr && save(small)->isEnabled());
+
+    EffectScriptEditor big(dir.filePath("big.js"), m_doc);
+    QVERIFY(big.findChild<QPlainTextEdit *>()->toPlainText().isEmpty());
+    QVERIFY(save(big) != nullptr);
+    save(big)->click();
+    QCOMPARE(QFileInfo(dir.filePath("big.js")).size(), qint64(script.size() + 3 * 1024 * 1024));
 }
 
 QTEST_MAIN(EffectFit_Test)

@@ -6648,6 +6648,37 @@ private:
 };
 }
 
+void SurfaceMap_Test::aBoardPulledAsItsKeyLabelsAreOpen()
+{
+    SimMidiDevice nano(m_doc, m_stub, QStringLiteral("nanoKONTROL2 SLIDER/KNOB"), 0,
+                       QStringLiteral("KORG nanoKONTROL2"), profile("KORG-nanoKONTROL2.qxi"));
+    QVERIFY2(nano.plug(), qPrintable(nano.lastError()));
+    SurfaceMaps maps(m_doc);
+    settle();
+    QPointer<SurfaceMapView> drawing = maps.view(0);
+    QVERIFY(!drawing.isNull());
+    QPushButton *labels = maps.findChild<QPushButton *>(QStringLiteral("surfaceKeyLabels0"));
+    QVERIFY(labels != nullptr);
+
+    /* The window lives in the button's own call: taken down with the drawing,
+       it was freed twice. */
+    bool open = false, stayed = false;
+    QTimer::singleShot(0, this, [&]() {
+        QPointer<QWidget> dlg = QApplication::activeModalWidget();
+        open = !dlg.isNull();
+        QVERIFY(nano.unplug());
+        QTest::qWait(300);
+        stayed = !dlg.isNull() && !drawing.isNull();
+        if (stayed)
+            dlg->close();
+    });
+    labels->click();
+    QVERIFY(open);
+    QVERIFY(stayed);
+    // Shut: drawn again, as the board is now.
+    QTRY_VERIFY_WITH_TIMEOUT(drawing.isNull(), 2000);
+}
+
 void SurfaceMap_Test::thePTouchPrintsStripsATapeAtATime()
 {
     const QString nk = QStringLiteral("KORG nanoKONTROL2");

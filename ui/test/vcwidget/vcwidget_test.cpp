@@ -820,6 +820,34 @@ void VCWidget_Test::loadWindowState()
     QCOMPARE(stub.loadXMLWindowState(xmlReader, &x, &y, &w, &h, &v), false);
 }
 
+/** Positions and sizes of a damaged show: a widget further out than a whole
+ *  number can count stops a Qt with its checks on, and one put there by
+ *  mistake is never found again. */
+void VCWidget_Test::aDamagedPositionStaysInReach()
+{
+    QWidget parent;
+    StubWidget stub(&parent, m_doc);
+
+    // The reader stands on a device in the app: loadXMLWindowState() asks.
+    QBuffer buffer;
+    buffer.setData("<WindowState Visible=\"True\" X=\"2147483000\" Y=\"-2147483648\" "
+                   "Width=\"2147483647\" Height=\"-5\"/>");
+    QVERIFY(buffer.open(QIODevice::ReadOnly));
+    QXmlStreamReader reader(&buffer);
+    QVERIFY(reader.readNextStartElement());
+
+    int x = 0, y = 0, w = 0, h = 0;
+    bool visible = false;
+    QVERIFY(stub.loadXMLWindowState(reader, &x, &y, &w, &h, &visible));
+    QCOMPARE(x, QWIDGETSIZE_MAX);
+    QCOMPARE(y, -QWIDGETSIZE_MAX);
+    QCOMPARE(w, QWIDGETSIZE_MAX);
+    QCOMPARE(h, 0);
+
+    stub.setGeometry(x, y, w, h);
+    QCOMPARE(stub.pos(), QPoint(QWIDGETSIZE_MAX, -QWIDGETSIZE_MAX));
+}
+
 void VCWidget_Test::resize()
 {
     QWidget parent;

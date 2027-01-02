@@ -19,6 +19,7 @@
 
 #include <alsa/asoundlib.h>
 #include <QDebug>
+#include <QMutex>
 
 #include "alsamidioutputdevice.h"
 #include "midiprotocol.h"
@@ -116,10 +117,16 @@ void AlsaMidiOutputDevice::writeChannel(ushort channel, uchar value)
     }
 }
 
+/* Every device writes through the one ALSA handle and its one buffer: lamps
+   from the main thread, a universe that goes out over MIDI from its own. */
+static QMutex s_alsaOutput;
+
 void AlsaMidiOutputDevice::writeUniverse(const QByteArray& universe)
 {
     if (isOpen() == false)
         return;
+
+    QMutexLocker locker(&s_alsaOutput);
 
     // Setup a common event structure for all values
     snd_seq_event_t ev;
@@ -182,6 +189,8 @@ void AlsaMidiOutputDevice::writeFeedback(uchar cmd, uchar data1, uchar data2)
 {
     if (isOpen() == false)
         return;
+
+    QMutexLocker locker(&s_alsaOutput);
 
     // Setup a common event structure for all values
     snd_seq_event_t ev;
@@ -249,6 +258,8 @@ void AlsaMidiOutputDevice::writeSysEx(QByteArray message)
 
     if (isOpen() == false)
         return;
+
+    QMutexLocker locker(&s_alsaOutput);
 
     snd_seq_event_t ev;
     snd_seq_ev_clear(&ev);

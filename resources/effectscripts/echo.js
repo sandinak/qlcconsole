@@ -8,7 +8,7 @@
 */
 (function() {
     var effect = new Object;
-    effect.apiVersion  = 1;
+    effect.apiVersion  = 3;
     effect.name        = "Echo";
     effect.description = "Repeats every flash and color behind itself, dimmer each time";
     effect.author      = "qlcconsole";

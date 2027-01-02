@@ -102,6 +102,14 @@ public:
      *  (a board's jog) skips it. */
     static bool isTestEffect(const ScriptMeta &meta);
 
+    /** Larger than any script: a bigger file isn't read as one. */
+    static constexpr qint64 kLargestScript = 2 * 1024 * 1024;
+    /** The text of the script at @p path, its lines ended by \n. A look names
+     *  its script, so everything that reads one reads it with this: only a
+     *  file, and only one of a script's size. Null, with @p why, for any
+     *  other. From any thread. */
+    static QString source(const QString &path, QString *why = nullptr);
+
     // --- Standard search directories ---
     static QDir systemScriptsDirectory();
     static QDir userScriptsDirectory();
@@ -112,16 +120,20 @@ public:
      *  strings restore them. */
     static void setSystemDirectoriesOverride(const QString &effects, const QString &rgb);
 
+    /** What the script at @p path says of itself, read without running it. */
+    static ScriptMeta parseMeta(const QString &path);
+
 private:
     void scanDir(const QDir &dir, bool rgb = false);
     /** Scan an RGBScript directory and its immediate subdirs (the dev build
      *  symlinks the source dir one level down; production has .js directly). */
     void scanRgbDir(const QDir &dir);
-    static ScriptMeta parseMeta(const QString &path);
     static QString extractField(const QString &src, const QString &field);
 
-    // Resolution map: keyed by BOTH the display name (effect.name) and the
-    // file basename, so workspaces that stored either can resolve a script.
+    // By file name without its ending, which goes first: what shows store.
+    QMap<QString, ScriptMeta> m_files;
+    // By display name (effect.name), for the lists and for workspaces that
+    // stored that; the RGB Matrix ones by file name and "rgb:<file>" too.
     QMap<QString, ScriptMeta> m_scripts;
     // Canonical display names for the picker — one entry per script, no
     // filename aliases (scriptNames() returns these, sorted).

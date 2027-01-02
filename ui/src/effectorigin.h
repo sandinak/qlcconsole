@@ -78,9 +78,13 @@ public:
     /** The fixture kinds the script at @p path is for (effect.fixtureTypes). */
     static QStringList scriptFixtureTypes(const QString &path);
     /** Whether the script at @p path spreads out from the look's Aim target
-     *  (`effect.targetDistance`: Fire Spread, Spell Spread): the layer page
-     *  offers "Starts from" for it. */
+     *  (`effect.targetDistance`, `effect.startPoint`: Fire Spread, Ring):
+     *  the layer page offers "Starts from" for it. */
     static bool scriptStartsFromTarget(const QString &path);
+    /** What the script at @p path calls its first and second colour
+     *  (`effect.colourNames`: Ring's "Ring" and "Tail"): the layer page
+     *  shows a button for each. Empty: it names none. */
+    static QStringList scriptColourNames(const QString &path);
     /** Whether the script at @p path reacts to moving beams or a person
      *  (`effect.catches`: Catch, Color Catch): it runs on lights that cannot
      *  point, and the layer page asks who the person is. */
@@ -109,7 +113,8 @@ private:
     static QStringList compare(Doc *doc, const QString &scriptPath, const QString &base,
                                const QMap<QString, double> &original,
                                const QMap<QString, double> &values,
-                               const QMap<QString, QString> &strings);
+                               const QMap<QString, QString> &strings,
+                               const QMap<QString, QString> &originalStrings = {});
 };
 
 /** @} */

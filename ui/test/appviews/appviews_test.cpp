@@ -3054,6 +3054,106 @@ void AppViews_Test::pagesSquashWithTheWindow()
     }
 }
 
+void AppViews_Test::aPageInItsOwnWindowIsInOneWindow()
+{
+    const App::WorkspaceView was = m_app->workspaceView();
+    auto windows = [this]() {
+        QList<DetachedContext *> up;
+        foreach (DetachedContext *dw, m_app->findChildren<DetachedContext *>())
+            if (dw->isVisible())
+                up << dw;
+        return up;
+    };
+    QTabWidget *tabs = m_app->m_tab;
+    m_app->setWorkspaceView(App::EverythingView, false);
+    QCOMPARE(windows().size(), 0);
+
+    // Functions in a window of its own, then a view without a tab for it.
+    for (int t = 0; t < tabs->count(); ++t)
+        if (tabs->tabBar()->tabData(t).toString() == App::tr("Functions"))
+        {
+            m_app->slotDetachContext(t);
+            break;
+        }
+    QCOMPARE(windows().size(), 1);
+    QWidget *page = windows().first()->centralWidget();
+    QVERIFY(page != nullptr);
+    m_app->setWorkspaceView(App::ConsoleView, false);
+
+    // Its show saved so and opened again: a second window took the page
+    // out of the first.
+    QTemporaryDir dir;
+    const QString show = dir.filePath(QStringLiteral("window.qlcc"));
+    QCOMPARE(m_app->saveXML(show), QFile::NoError);
+    for (int times = 0; times < 2; ++times)
+    {
+        QCOMPARE(m_app->loadXML(show), QFile::NoError);
+        QCOMPARE(windows().size(), 1);
+        QCOMPARE(windows().first()->centralWidget(), page);
+        QVERIFY(page->isVisible());
+    }
+    windows().first()->close();
+    QCOMPARE(windows().size(), 0);
+
+    // With nothing in it, closing one (or quitting) crashed.
+    DetachedContext *empty = new DetachedContext(m_app);
+    connect(empty, SIGNAL(closing()), m_app, SLOT(slotReattachContext()));
+    empty->show();
+    empty->close();
+    delete empty;
+
+    m_app->clearDocument();
+    m_app->setWorkspaceView(was, false);
+}
+
+void AppViews_Test::everyTabComesToRest()
+{
+    /* A page that asks for a new layout as it is laid out is never done: the
+       Show Tree's was not from 2026-12-25 to 12-31, a processor's whole time
+       with a cue or layer picked. */
+    struct Counter final : public QObject
+    {
+        QHash<QObject *, int> layouts;
+        bool eventFilter(QObject *o, QEvent *e) override
+        {
+            if (e->type() == QEvent::LayoutRequest)
+                ++layouts[o];
+            return false;
+        }
+    } counter;
+    m_app->setWorkspaceView(App::ConsoleView);
+    m_app->resize(1200, 760);
+    const bool wasShown = m_app->isVisible();
+    m_app->show();
+    auto hide = qScopeGuard([this, wasShown]() { m_app->setVisible(wasShown); });
+    ShowTreeController *st = m_app->doc()->showTree();
+    const quint32 prod = st->addProduction("At rest");
+    const quint32 cue = st->addCue(st->addCueList(prod, "Main", ShowTree::ListMode::Tracking), -1, "Opening");
+    auto gone = qScopeGuard([st, prod]() { st->removeProduction(prod); });
+    bool picked = false;
+    for (int i = 0; i < m_app->m_tab->count(); i++)
+    {
+        m_app->m_tab->setCurrentIndex(i);
+        ShowTreeView *tree = ShowTreeView::instance();
+        if (tree != nullptr && tree->isVisible())
+        {
+            QVERIFY(tree->selectNode(cue));
+            picked = true;
+        }
+        QTest::qWait(150);
+        counter.layouts.clear();
+        qApp->installEventFilter(&counter);
+        QTest::qWait(100);
+        qApp->removeEventFilter(&counter);
+        for (auto it = counter.layouts.cbegin(); it != counter.layouts.cend(); ++it)
+            QVERIFY2(it.value() <= 10, qPrintable(QString("%1: %2 %3 laid out %4 times in 100 ms")
+                                                      .arg(m_app->m_tab->tabBar()->tabData(i).toString(),
+                                                           it.key()->metaObject()->className(), it.key()->objectName())
+                                                      .arg(it.value())));
+    }
+    QVERIFY(picked);        // the Show Tree's page was among them
+}
+
 /****************************************************************************
  * Show only (Output Rules)
  ****************************************************************************/
@@ -4315,6 +4415,26 @@ void AppViews_Test::aHeldKeySwitchesOnce()
     QSignalSpy plays(play, &QAction::triggered);
     hold(Qt::Key_Space, Qt::NoModifier, QStringLiteral(" "));
     QCOMPARE(plays.count(), 1);
+
+    // ⌘1 in Functions: one scene, not one for each repeat.
+    m_app->showContext("Functions");
+    QVERIFY(FunctionManager::instance()->isVisible());
+    FunctionManager::instance()->m_tree->setFocus();
+    const int functions = int(doc->functions().size());
+    hold(Qt::Key_1, Qt::ControlModifier, QString());
+    QCOMPARE(int(doc->functions().size()), functions + 1);
+    // As every action of the window, but Undo, Redo and the timeline's zoom.
+    QStringList repeats;
+    for (QAction *action : m_app->findChildren<QAction *>())
+        if (action->autoRepeat() && !action->shortcut().isEmpty())
+            repeats << action->shortcut().toString(QKeySequence::PortableText);
+    repeats.removeDuplicates();
+    for (const QString &walks : { QKeySequence(QKeySequence::Undo).toString(QKeySequence::PortableText),
+                                  QStringLiteral("Ctrl+Left"), QStringLiteral("Ctrl+Right") })
+        QVERIFY2(repeats.removeAll(walks) > 0, qPrintable(walks));
+    for (const QKeySequence &redo : QKeySequence::keyBindings(QKeySequence::Redo))
+        repeats.removeAll(redo.toString(QKeySequence::PortableText));
+    QVERIFY2(repeats.isEmpty(), qPrintable(repeats.join(' ')));
 
     QSignalSpy switches(m_app->m_modeToggleAction, &QAction::triggered);
     hold(Qt::Key_F12, Qt::ControlModifier, QString());
@@ -8031,7 +8151,7 @@ void AppViews_Test::theDmxMonitorIsInClassic()
     fx2->setUniverse(1);
     fx2->setAddress(0);
     QVERIFY(doc->addFixture(fx2));
-    QCOMPARE(mon->shownFixtures().count(), 2);
+    QTRY_COMPARE(mon->shownFixtures().count(), 2);
     // One universe at a time.
     mon->setUniverse(doc->inputOutputMap()->getUniverseID(1));
     QCOMPARE(mon->shownFixtures(), QList<quint32>() << fx2->id());
@@ -10003,6 +10123,26 @@ void AppViews_Test::unsavedChangesListsWhatChanged()
     // ...and an Undo past the save is not a change since it.
     QVERIFY(st->undoShared());
     QCOMPARE(journal->stepCount(), 0);
+}
+
+void AppViews_Test::connectionsTurnsOnWhatListens()
+{
+    // Greyed for good until 2026-12-31: the page was made after what it switches on.
+    for (const char *name : { "scOscEnabled", "scMscEnabled" })
+    {
+        QWidget *box = m_app->findChild<QWidget *>(QLatin1String(name));
+        QVERIFY2(box != nullptr, name);
+        QVERIFY2(box->isEnabledTo(box->parentWidget()), name);
+    }
+    QTabWidget *tabs = m_app->m_tab;
+    QWidget *io = InputOutputManager::instance();
+    QVERIFY(io != nullptr);
+    QWidget *before = tabs->currentWidget();
+    tabs->setCurrentIndex(tabs->indexOf(io) == 0 ? 1 : 0);
+    QVERIFY(tabs->currentWidget() != io);
+    QVERIFY(QMetaObject::invokeMethod(io, "connectionsRequested"));
+    QCOMPARE(tabs->currentWidget(), io);
+    tabs->setCurrentWidget(before);
 }
 
 void AppViews_Test::quittingWithTheShowTreeShowing()

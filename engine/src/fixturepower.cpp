@@ -23,6 +23,7 @@
 #include <QSet>
 
 #include "qlcfixturemode.h"
+#include "qlcfile.h"
 #include "qlcfixturehead.h"
 #include "fixturepower.h"
 #include "qlcchannel.h"
@@ -45,10 +46,10 @@ bool PowerProfile::loadXML(QXmlStreamReader &root)
     if (root.name() != KXMLFixturePower)
         return false;
     const QXmlStreamAttributes a = root.attributes();
-    maxAmps = a.value(KXMLPowerMax).toString().toDouble();
-    fullAmps = a.value(KXMLPowerFull).toString().toDouble();
-    halfAmps = a.value(KXMLPowerHalf).toString().toDouble();
-    standbyAmps = a.value(KXMLPowerStandby).toString().toDouble();
+    maxAmps = QLCFile::number(a.value(KXMLPowerMax));
+    fullAmps = QLCFile::number(a.value(KXMLPowerFull));
+    halfAmps = QLCFile::number(a.value(KXMLPowerHalf));
+    standbyAmps = QLCFile::number(a.value(KXMLPowerStandby));
     colourAmps.clear();
     while (root.readNextStartElement())
     {
@@ -58,7 +59,7 @@ bool PowerProfile::loadXML(QXmlStreamReader &root)
             const QString name = ca.value(KXMLPowerName).toString();
             const int colour = (name == QLatin1String("Lamp"))
                                ? int(QLCChannel::NoColour) : int(QLCChannel::stringToColour(name));
-            colourAmps.insert(colour, ca.value(KXMLPowerAmps).toString().toDouble());
+            colourAmps.insert(colour, QLCFile::number(ca.value(KXMLPowerAmps)));
         }
         root.skipCurrentElement();
     }

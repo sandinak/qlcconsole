@@ -1371,6 +1371,19 @@ void VenueRig_Test::theClashCheckRunsOnOpen()
     }
 }
 
+void VenueRig_Test::numbersThatAreNoneAreNotThere()
+{
+    VenueCorrections back(m_doc);
+    QString why;
+    QVERIFY2(back.fromXml("<QlcVenues Version=\"1\" Active=\"Hall\"><Venue Name=\"Hall\">"
+                          "<Fixture ID=\"4\" PanOfs=\"nan\" TiltOfs=\"-inf\" Lens=\"1e300\"/><Trim Truss=\"1\" Z=\"nan\"/><Trim Truss=\"2\" Z=\"5.5\"/>"
+                          "<Target ID=\"1\" X=\"1\" Y=\"inf\" Z=\"0\"/><Target ID=\"2\" X=\"1\" Y=\"2\" Z=\"3\"/></Venue></QlcVenues>", &why), qPrintable(why));
+    const QString xml = QString::fromUtf8(back.toXml());
+    QVERIFY2(!xml.contains("nan") && !xml.contains("inf") && !xml.contains("e+"), qPrintable(xml));
+    QVERIFY2(!xml.contains("Truss=\"1\"") && xml.contains("Truss=\"2\""), qPrintable(xml));
+    QCOMPARE(xml.count("<Target "), 1);
+}
+
 /* A sidecar from a newer build (docs/design/VENUES.md section 7: the version goes up
    only when a venue owns more) is read for what this build knows: version
    3, unknown elements between and inside the venues, inside <House> and

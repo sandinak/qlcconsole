@@ -470,4 +470,17 @@ void QLCPhysical_Test::aLanternBodyRoundTrips()
     QVERIFY(xml.contains("<Body Shape=\"Box\" Emission=\"Beam\" LEDs=\"8\" Layout=\"Cluster\"/>"));
 }
 
+void QLCPhysical_Test::numbersThatAreNone()
+{
+    QXmlStreamReader xml(QStringLiteral("<Physical><Dimensions Weight=\"nan\" Width=\"530\"/>"
+                                        "<Lens Name=\"PC\" DegreesMin=\"-inf\" DegreesMax=\"1e300\"/></Physical>"));
+    QVERIFY(xml.readNextStartElement());
+    QLCPhysical physical;
+    QVERIFY(physical.loadXML(xml));
+    QCOMPARE(physical.weight(), 0.0);
+    QCOMPARE(physical.lensDegreesMin(), 0.0);
+    QCOMPARE(physical.lensDegreesMax(), 0.0);
+    QCOMPARE(physical.width(), 530);
+}
+
 QTEST_MAIN(QLCPhysical_Test)

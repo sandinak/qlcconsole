@@ -636,8 +636,12 @@ void ShowReviewPanel::rebuild()
         b->setObjectName(QStringLiteral("showReviewRowFix"));
         b->setToolTip(tip);
         b->setFocusPolicy(Qt::NoFocus);
-        connect(b, &QPushButton::clicked, this, [this, item]() {
-            QTimer::singleShot(0, this, [this, item]() {
+        connect(b, &QPushButton::clicked, this, [this, row = QPersistentModelIndex(m_tree->indexFromItem(item))]() {
+            QTimer::singleShot(0, this, [this, row]() {
+                // The list may have been made again since the click.
+                QTreeWidgetItem *item = m_tree->itemFromIndex(row);
+                if (item == nullptr)
+                    return;
                 m_tree->clearSelection();
                 item->setSelected(true);
                 m_tree->setCurrentItem(item);

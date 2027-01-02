@@ -40,6 +40,7 @@ EffectScriptCache::EffectScriptCache(QObject *parent)
 void EffectScriptCache::rescan()
 {
     m_scripts.clear();
+    m_files.clear();
     m_displayNames.clear();
     // The open show's own copies before anything: its version is the one
     // used until the operator chooses otherwise.
@@ -98,12 +99,13 @@ QStringList EffectScriptCache::scriptNames() const
 
 QString EffectScriptCache::scriptPath(const QString &name) const
 {
-    return m_scripts.value(name).path;
+    return scriptMeta(name).path;
 }
 
 EffectScriptCache::ScriptMeta EffectScriptCache::scriptMeta(const QString &name) const
 {
-    return m_scripts.value(name);
+    const auto file = m_files.constFind(name);
+    return file != m_files.constEnd() ? *file : m_scripts.value(name);
 }
 
 QString EffectScriptCache::nameFromPath(const QString &path)
@@ -214,6 +216,9 @@ void EffectScriptCache::scanDir(const QDir &dir, bool rgb)
 
     const QStringList files = dir.entryList(QStringList() << "*.js",
                                              QDir::Files | QDir::Readable);
+    const QDir theApps = systemScriptsDirectory();
+    const bool isTheApps = !rgb && dir.absolutePath() == theApps.absolutePath();
+    const QStringList theAppsFiles = rgb ? QStringList() : theApps.entryList({ QStringLiteral("*.js") }, QDir::Files);
     for (const QString &file : files)
     {
         const QString absPath = dir.absoluteFilePath(file);
@@ -238,6 +243,22 @@ void EffectScriptCache::scanDir(const QDir &dir, bool rgb)
         // look saves it as -- whether or not its plain names are taken.
         if (rgb && !m_scripts.contains(QStringLiteral("rgb:") + nameFromPath(absPath)))
             m_scripts.insert(QStringLiteral("rgb:") + nameFromPath(absPath), meta);
+        /* Shows and My Effects name a script by its file, so that always
+           finds it, whatever others call themselves inside: two people's
+           "my-effect", or a copy of one of the app's own somebody was given.
+           Each of the two is listed, the later one with what tells it apart. */
+        const QString fileName = nameFromPath(absPath);
+        if (!rgb && !m_files.contains(fileName))
+        {
+            const QString asFile = meta.displayName + QStringLiteral(".js");
+            const bool anothers = meta.displayName != fileName
+                                  && (m_files.contains(meta.displayName) || files.contains(asFile)
+                                      || theAppsFiles.contains(asFile));
+            if (anothers || m_scripts.contains(meta.displayName))
+                meta.displayName = isTheApps ? QObject::tr("%1 (built-in)").arg(meta.displayName)
+                                             : QStringLiteral("%1 (%2)").arg(meta.displayName, fileName);
+            m_files.insert(fileName, meta);
+        }
         if (!meta.displayName.isEmpty() && !m_scripts.contains(meta.displayName))
         {
             m_scripts.insert(meta.displayName, meta);
@@ -246,11 +267,9 @@ void EffectScriptCache::scanDir(const QDir &dir, bool rgb)
             // hidden script is never listed (a host's stand-in).
             if (!meta.hidden)
                 m_displayNames.append(meta.displayName);
-            // Also index by filename basename so XML round-trips work when
-            // the display name (effect.name) differs from the .js filename.
-            const QString baseName = nameFromPath(absPath);
-            if (baseName != meta.displayName && !m_scripts.contains(baseName))
-                m_scripts.insert(baseName, meta);
+            // An RGB Matrix script by its file's name too, after the others.
+            if (rgb && fileName != meta.displayName && !m_scripts.contains(fileName))
+                m_scripts.insert(fileName, meta);
             qDebug() << "[EffectScriptCache] found:" << meta.displayName << "at" << absPath;
         }
     }
@@ -333,16 +352,35 @@ QString EffectScriptCache::extractField(const QString &src, const QString &field
     return stringAssigned(src, QStringLiteral("effect\\.") + QRegularExpression::escape(field));
 }
 
+QString EffectScriptCache::source(const QString &path, QString *why)
+{
+    const auto no = [why](const QString &text) {
+        if (why != nullptr)
+            *why = text;
+        return QString();
+    };
+    const QFileInfo info(path);
+    if (info.exists() && !info.isFile())
+        return no(QStringLiteral("its script is not a script file"));
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly | QIODevice::Text))
+        return no(QStringLiteral("its script cannot be opened"));
+    // Read to the limit, not to the end: the size said isn't always the size.
+    const QByteArray bytes = f.read(kLargestScript + 1);
+    if (bytes.size() > kLargestScript)
+        return no(QStringLiteral("its script is larger than %1 MB").arg(kLargestScript / (1024 * 1024)));
+    const QString text = QString::fromUtf8(bytes);
+    return text.isNull() ? QStringLiteral("") : text;
+}
+
 EffectScriptCache::ScriptMeta EffectScriptCache::parseMeta(const QString &path)
 {
     ScriptMeta meta;
     meta.path = path;
 
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly | QIODevice::Text))
+    const QString src = source(path);
+    if (src.isNull())
         return meta;
-    const QString src = QString::fromUtf8(f.readAll());
-    f.close();
 
     meta.displayName  = extractField(src, "name");
     meta.description  = extractField(src, "description");

@@ -168,6 +168,16 @@ private slots:
     void anEffectOfASceneHeldOffStageDrawsNothing();
     /** Two effects on one channel, one going and one coming. */
     void effectsPartWayInOrOutCompose();
+    /** An answer with "mix" goes that far over what is under it: its dimmer
+     *  is a level of its own (not a share of the look's), a colour leads its
+     *  dimmer up, one dimmer for two heads goes as far as the further, and 0
+     *  says nothing. */
+    void anAnswerWithMixGoesThatFarOver();
+    /** ...and with the levels of other effects on the same channel. */
+    void anAnswerWithMixComposesWithLevels();
+    /** One dimmer for many coloured cells, a ring on some: the rest give the
+     *  light they did, with other effects above and below it too. */
+    void aRingOnCellsWithOneDimmerKeepsTheLightOfTheRest();
 
     /** Assigning a single fixture targets only that fixture. */
     void singleFixtureTargetOnly();
@@ -292,6 +302,10 @@ private slots:
     void strobeStopsWhenTheEffectGoes();
     void strobeRangeReadsTheDefinition();
     void aTailHoldsEachPixelsOwnColourOnce();
+    /** A look's script, and the helpers it needs, are read only from a file
+     *  of a script's size; anything else is refused with the reason. */
+    void onlyAScriptFileIsReadAsOne_data();
+    void onlyAScriptFileIsReadAsOne();
 
 private:
     Doc          *m_doc = nullptr;

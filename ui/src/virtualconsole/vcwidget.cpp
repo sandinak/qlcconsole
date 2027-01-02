@@ -1231,10 +1231,12 @@ bool VCWidget::loadXMLWindowState(QXmlStreamReader &tag, int* x, int* y,
     if (tag.name() == KXMLQLCWindowState)
     {
         QXmlStreamAttributes attrs = tag.attributes();
-        *x = attrs.value(KXMLQLCWindowStateX).toString().toInt();
-        *y = attrs.value(KXMLQLCWindowStateY).toString().toInt();
-        *w = attrs.value(KXMLQLCWindowStateWidth).toString().toInt();
-        *h = attrs.value(KXMLQLCWindowStateHeight).toString().toInt();
+        // A damaged number: no further out than a widget can be (its far edge
+        // is worked out as a whole number too).
+        *x = qBound(-QWIDGETSIZE_MAX, attrs.value(KXMLQLCWindowStateX).toInt(), QWIDGETSIZE_MAX);
+        *y = qBound(-QWIDGETSIZE_MAX, attrs.value(KXMLQLCWindowStateY).toInt(), QWIDGETSIZE_MAX);
+        *w = qBound(0, attrs.value(KXMLQLCWindowStateWidth).toInt(), QWIDGETSIZE_MAX);
+        *h = qBound(0, attrs.value(KXMLQLCWindowStateHeight).toInt(), QWIDGETSIZE_MAX);
 
         if (attrs.value(KXMLQLCWindowStateVisible).toString() == KXMLQLCTrue)
             *visible = true;

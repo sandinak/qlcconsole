@@ -8,7 +8,7 @@
 */
 (function() {
     var effect = new Object;
-    effect.apiVersion  = 1;
+    effect.apiVersion  = 3;
     effect.name        = "Rewind";
     effect.description = "Plays the last seconds of light backwards, then goes back to the show";
     effect.author      = "qlcconsole";

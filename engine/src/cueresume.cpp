@@ -22,7 +22,6 @@
 #include <QJsonObject>
 #include <QJsonArray>
 #include <QFileInfo>
-#include <QSaveFile>
 #include <QLocale>
 #include <QTimer>
 #include <QDebug>
@@ -35,6 +34,7 @@
 #include "showcontrol.h"
 #include "cueresume.h"
 #include "qlcconfig.h"
+#include "qlcfile.h"
 #include "chaser.h"
 #include "doc.h"
 
@@ -478,15 +478,9 @@ void CueResume::write()
     root.insert(QStringLiteral("lists"), lists);
 
     QDir().mkpath(QFileInfo(m_path).absolutePath());
-    // Whole or not at all, and on the disk before it counts (QSaveFile syncs).
-    QSaveFile f(m_path);
-    if (!f.open(QIODevice::WriteOnly)
-        || f.write(QJsonDocument(root).toJson(QJsonDocument::Compact)) < 0
-        || !f.commit())
-    {
-        qWarning() << "[CueResume] Could not write" << m_path << f.errorString();
+    // Whole or not at all, and on the disk before it counts.
+    if (QLCFile::writeWhole(m_path, QJsonDocument(root).toJson(QJsonDocument::Compact)) != QFile::NoError)
         return;
-    }
     ++m_writes;
 }
 

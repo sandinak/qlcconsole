@@ -70,7 +70,9 @@
 #include "palettenaming.h"
 #include "paletteops.h"
 #include "undogesture.h"
+#include "effectfile.h"
 #include "effectorigin.h"
+#include "showembedding.h"
 #include "effectruns.h"
 #include "fadetimespin.h"
 #include "effectbrowser.h"
@@ -247,9 +249,9 @@ public:
         setCursor(Qt::PointingHandCursor);
         setContextMenuPolicy(Qt::CustomContextMenu);
         connect(this, &QLabel::customContextMenuRequested, [this](const QPoint &pos) {
-            QMenu menu(this);
+            QMenu menu;     // no parent: another look takes this slot away while it is open
             fillMenu(&menu);
-            menu.exec(mapToGlobal(pos));
+            AppUtil::execMenuFor(&menu, this, mapToGlobal(pos));
         });
         updateDisplay();
     }
@@ -318,7 +320,7 @@ protected:
 private:
     void showPickMenu(const QPoint &globalPos)
     {
-        QMenu menu(this);
+        QMenu menu;
         // Show all palettes matching the slot type (or all if type is Undefined)
         bool any = false;
         for (QLCPalette *p : m_doc->palettes())
@@ -338,7 +340,7 @@ private:
             QAction *clr = menu.addAction(tr("Clear"));
             clr->setData(QLCPalette::invalidId());
         }
-        QAction *chosen = menu.exec(globalPos);
+        QAction *chosen = AppUtil::execMenuFor(&menu, this, globalPos);
         if (chosen && chosen->isEnabled())
             setPaletteId(chosen->data().toUInt());
     }
@@ -5577,6 +5579,8 @@ void LookEditor::slotEffectScriptChanged(int /*index*/)
         carryOverParams(p, path);
         for (auto it = pr.params.constBegin(); it != pr.params.constEnd(); ++it)
             p->setEffectParamValue(it.key(), it.value());
+        for (auto it = pr.strings.constBegin(); it != pr.strings.constEnd(); ++it)
+            p->setEffectStringParam(it.key(), it.value());
     }
     else
     {
@@ -5650,12 +5654,23 @@ void LookEditor::slotSaveAsEffect()
     const QString base = EffectScriptCache::portableName(p->scriptPath());
     const EffectScriptCache::ScriptMeta meta = scache->scriptMeta(base);
 
+    // A script only this show has would leave the effect unable to run in any other.
+    QString why;
+    const QString script = EffectFile::keepScriptOf(p, scache, &why);
+    if (script.isEmpty())
+    {
+        QMessageBox::warning(this, tr("Save to My effects"),
+            tr("\"%1\" was not saved: its script could not be kept on this computer: %2.").arg(name, why));
+        return;
+    }
+
     EffectPresetCache::Preset preset;
     preset.name        = name;
-    preset.script      = base;
+    preset.script      = script;
     preset.category    = EffectScriptCache::categoryForTypes(meta.fixtureTypes);
     preset.description = meta.description;   // start from the Generator's blurb
     preset.params      = p->effectParamValues();
+    preset.strings     = p->effectStringParams();
 
     if (!pcache->savePreset(preset))
     {
@@ -5685,37 +5700,8 @@ void LookEditor::slotExportEffect()
         return;
     }
 
-    EffectScriptCache *scache = m_doc->effectScriptRunner()->cache();
-    const QString base = EffectScriptCache::portableName(p->scriptPath());
-    const EffectScriptCache::ScriptMeta meta = scache->scriptMeta(base);
-
-    // Read the script source so the file is portable (a recipient who lacks the
-    // script gets it on import).
-    QString source;
-    QFile sf(scache->scriptPath(base));
-    if (sf.open(QIODevice::ReadOnly | QIODevice::Text))
-        source = QString::fromUtf8(sf.readAll());
-
-    QJsonObject obj;
-    obj["qlcplusEffect"] = 1;
-    obj["name"] = p->effectPreset().isEmpty() ? (p->name().isEmpty() ? base : p->name())
-                                              : p->effectPreset();
-    obj["script"] = base;
-    obj["category"] = EffectScriptCache::categoryForTypes(meta.fixtureTypes);
-    obj["description"] = meta.description;
-    obj["scriptSource"] = source;
-    QJsonObject params;
-    const QMap<QString, double> pv = p->effectParamValues();
-    for (auto it = pv.constBegin(); it != pv.constEnd(); ++it)
-        params[it.key()] = it.value();
-    obj["params"] = params;
-    QJsonObject strs;
-    const QMap<QString, QString> sp = p->effectStringParams();
-    for (auto it = sp.constBegin(); it != sp.constEnd(); ++it)
-        strs[it.key()] = it.value();
-    obj["stringParams"] = strs;
-
-    const QString suggested = obj["name"].toString() + ".qxfx";
+    const EffectFile file = EffectFile::fromPalette(p, m_doc->effectScriptRunner()->cache());
+    const QString suggested = file.name + ".qxfx";
     QString path = QFileDialog::getSaveFileName(this, tr("Export Effect"),
         QDir(QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation)).filePath(suggested),
         tr("QLC+ Effect (*.qxfx)"));
@@ -5725,7 +5711,7 @@ void LookEditor::slotExportEffect()
         path += ".qxfx";
 
     QString why;
-    if (QLCFile::writeWhole(path, QJsonDocument(obj).toJson(QJsonDocument::Indented), &why) != QFile::NoError)
+    if (QLCFile::writeWhole(path, file.write(), &why) != QFile::NoError)
     {
         QMessageBox::warning(this, tr("Export Effect"), tr("Could not write \"%1\": %2.").arg(path, why));
         return;
@@ -5751,70 +5737,29 @@ void LookEditor::slotImportEffect()
         QMessageBox::warning(this, tr("Import Effect"), tr("Could not read the file."));
         return;
     }
-    QJsonParseError perr;
-    QJsonDocument doc = QJsonDocument::fromJson(in.readAll(), &perr);
-    if (perr.error != QJsonParseError::NoError || !doc.isObject())
+    EffectFile file;
+    QString why;
+    if (!file.read(in.readAll(), &why))
     {
-        QMessageBox::warning(this, tr("Import Effect"), tr("Not a valid Effect file."));
-        return;
-    }
-    QJsonObject obj = doc.object();
-    // SANITIZE the script basename before it's ever used as a file name — a
-    // crafted .qxfx could otherwise set "script" to "../../foo" or an absolute
-    // path and make the install write escape the user scripts dir with
-    // attacker-controlled content. Mirror the New-script / savePreset sanitizing.
-    QString base = obj["script"].toString();
-    base.replace(QRegularExpression("[^A-Za-z0-9_-]"), "-");
-    const QString name = obj["name"].toString();
-    if (base.isEmpty() || name.isEmpty())
-    {
-        QMessageBox::warning(this, tr("Import Effect"), tr("The file is missing a script or name."));
+        QMessageBox::warning(this, tr("Import Effect"),
+            AppUtil::safeText(tr("\"%1\" was not imported: %2.").arg(QFileInfo(path).fileName(), why)));
         return;
     }
 
     EffectScriptCache *scache = m_doc->effectScriptRunner()->cache();
     EffectPresetCache *pcache = m_doc->effectScriptRunner()->presetCache();
-
-    // Install the embedded script if we don't already have one by that name.
-    if (scache->scriptPath(base).isEmpty())
-    {
-        const QString source = obj["scriptSource"].toString();
-        if (source.isEmpty())
-        {
-            QMessageBox::warning(this, tr("Import Effect"),
-                tr("This Effect needs the script \"%1\", which you don't have and the "
-                   "file doesn't include.").arg(base));
-            return;
-        }
-        QDir udir = EffectScriptCache::userScriptsDirectory();
-        udir.mkpath(".");
-        QString why;
-        if (QLCFile::writeWhole(udir.filePath(base + ".js"), source.toUtf8(), &why) != QFile::NoError)
-        {
-            QMessageBox::warning(this, tr("Import Effect"), tr("Could not install the script: %1.").arg(why));
-            return;
-        }
-        scache->rescan();
-    }
-
-    EffectPresetCache::Preset preset;
-    preset.name        = name;
-    preset.script      = base;
-    preset.category    = obj["category"].toString();
-    preset.description = obj["description"].toString();
-    const QJsonObject params = obj["params"].toObject();
-    for (auto it = params.constBegin(); it != params.constEnd(); ++it)
-        preset.params[it.key()] = it.value().toDouble();
-
+    const QString name = file.name;
     if (pcache->contains(name) &&
         QMessageBox::question(this, tr("Import Effect"),
-            tr("An Effect named \"%1\" already exists. Replace it?").arg(name),
+            AppUtil::safeText(tr("An Effect named \"%1\" already exists. Replace it?").arg(name)),
             QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
         return;
 
-    if (!pcache->savePreset(preset))
+    EffectFile::Script did = EffectFile::AlreadyHere;
+    if (!file.install(scache, pcache, &why, &did))
     {
-        QMessageBox::warning(this, tr("Import Effect"), tr("Could not save the imported Effect."));
+        QMessageBox::warning(this, tr("Import Effect"),
+            AppUtil::safeText(tr("\"%1\" was not imported: %2.").arg(name, why)));
         return;
     }
 
@@ -5826,8 +5771,11 @@ void LookEditor::slotImportEffect()
         populateEffectPicker(p);
         m_effectScriptCombo->blockSignals(false);
     }
-    QMessageBox::information(this, tr("Import Effect"),
-        tr("Imported \"%1\". It's now in the Effect picker.").arg(name));
+    QString said = tr("Imported \"%1\". It's now in the Effect picker.").arg(name);
+    if (did == EffectFile::InstalledBeside)
+        said += QLatin1Char('\n') + tr("You already have a different script with the same name as this effect's. "
+                                       "Yours is as it was: this effect has its own beside it.");
+    QMessageBox::information(this, tr("Import Effect"), AppUtil::safeText(said));
 }
 
 void LookEditor::openScriptInEditor(const QString &filePath)
@@ -6015,7 +5963,7 @@ void LookEditor::slotNewEffectScript()
         "*/\n"
         "(function() {\n"
         "    var effect = new Object;\n"
-        "    effect.apiVersion   = 1;\n"
+        "    effect.apiVersion   = %2;\n"
         "    effect.name         = \"%1\";\n"
         "    effect.description  = \"Describe your effect\";\n"
         "    effect.author       = \"You\";\n"
@@ -6039,7 +5987,7 @@ void LookEditor::slotNewEffectScript()
         "    };\n"
         "\n"
         "    return effect;\n"
-        "})()\n").arg(name);
+        "})()\n").arg(name).arg(EffectScript::ApiVersion);
 
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text))
@@ -6062,6 +6010,34 @@ void LookEditor::slotEditEffectScript()
         QMessageBox::information(this, tr("Edit Effect Script"),
             tr("Pick a Generator first, then edit its script."));
         return;
+    }
+    if (ShowEmbedding::isShippedScript(p->scriptPath(), EffectScriptCache::isRgbScriptPath(p->scriptPath())))
+    {
+        /* Written into the app itself, the changes would go with the next
+           update, and nobody else could be given them. */
+        QMessageBox ask(QMessageBox::Question, tr("Edit Effect Script"),
+                        tr("This script comes with qlcconsole and stays as it is."),
+                        QMessageBox::Cancel, this);
+        ask.setInformativeText(tr("Edit a copy of your own instead? This look plays the copy from then on."));
+        QPushButton *copy = ask.addButton(tr("Make My Copy"), QMessageBox::AcceptRole);
+        ask.setDefaultButton(copy);
+        ask.exec();
+        if (ask.clickedButton() != copy)
+            return;
+        QString why;
+        const QString mine = EffectFile::copyOfAppsOwn(p->scriptPath(), m_doc->effectScriptRunner()->cache(), &why);
+        if (mine.isEmpty())
+        {
+            QMessageBox::warning(this, tr("Edit Effect Script"), tr("The copy could not be made: %1.").arg(why));
+            return;
+        }
+        p->setScriptPath(mine);
+        p->setEffectPreset(QString());
+        m_doc->setModified();
+        m_effectScriptCombo->blockSignals(true);
+        populateEffectPicker(p);
+        m_effectScriptCombo->blockSignals(false);
+        emit paletteChanged(m_paletteId);
     }
     openScriptInEditor(p->scriptPath());
 }

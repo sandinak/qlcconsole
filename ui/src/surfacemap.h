@@ -503,6 +503,10 @@ private:
     QList<QWidget *> m_parts;
     QStringList m_fallback;
     bool m_rebuildQueued = false;
+    /** rebuild() waits for what is open on one of the drawings to be shut. */
+    bool m_rebuildWaits = false;
+    /** A window, question or menu opened from one of the boards' drawings. */
+    bool hasSomethingOpen() const;
     quint32 m_only = 0xFFFFFFFF;
     bool m_picker = false;
     QMap<quint32, class QPushButton *> m_allButtons;

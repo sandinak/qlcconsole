@@ -26,6 +26,7 @@
 #include <climits>
 
 #include "fixturegroup.h"
+#include "betweenframes.h"
 #include "qlcpoint.h"
 #include "fixture.h"
 #include "doc.h"
@@ -186,6 +187,10 @@ bool FixtureGroup::assignFixture(quint32 id, const QLCPoint& pt)
 
 bool FixtureGroup::assignHead(const QLCPoint& pt, const GroupHead& head)
 {
+    // The grid starts at 0,0: there is no cell to the left of it or above it.
+    if (pt.x() < 0 || pt.y() < 0)
+        return false;
+
     /* Looked for in place: values() copied every head of the group for
        each one added, which made a 6,000-pixel group quadratic in copies
        (seconds to build; ui/test/showscale). */
@@ -202,6 +207,7 @@ bool FixtureGroup::assignHead(const QLCPoint& pt, const GroupHead& head)
     if (size().isValid() == false)
         setSize(QSize(1, 1));
 
+    BetweenFrames hold(doc());
     if (pt.isNull() == false)
     {
         m_heads[pt] = head;
@@ -223,6 +229,7 @@ bool FixtureGroup::assignHead(const QLCPoint& pt, const GroupHead& head)
                     if (m_heads.contains(tmp) == false)
                     {
                         m_heads[tmp] = head;
+                        hold.done();
                         emit changed(this->id());
                         return true;
                     }
@@ -232,6 +239,7 @@ bool FixtureGroup::assignHead(const QLCPoint& pt, const GroupHead& head)
             ymax++;
         }
     }
+    hold.done();
 
     emit changed(this->id());
     return true;
@@ -239,10 +247,12 @@ bool FixtureGroup::assignHead(const QLCPoint& pt, const GroupHead& head)
 
 void FixtureGroup::setHeadSubGroup(const QLCPoint& pt, quint32 subGroupId)
 {
+    BetweenFrames hold(doc());
     if (subGroupId == 0)
         m_headSubGroup.remove(pt);
     else
         m_headSubGroup[pt] = subGroupId;
+    hold.done();
     emit changed(this->id());
 }
 
@@ -260,9 +270,11 @@ void FixtureGroup::restoreState(const QSize& sz,
                                 const QMap<QLCPoint, GroupHead>& heads,
                                 const QMap<QLCPoint, quint32>& subGroups)
 {
+    BetweenFrames hold(doc());
     m_size = sz;
     m_heads = heads;
     m_headSubGroup = subGroups;
+    hold.done();
     emit changed(this->id());
 }
 
@@ -273,6 +285,7 @@ void FixtureGroup::notifyChanged()
 
 void FixtureGroup::resignFixture(quint32 id)
 {
+    BetweenFrames hold(doc());
     QMap <QLCPoint,GroupHead>::iterator it = m_heads.begin();
     while(it != m_heads.end())
     {
@@ -285,13 +298,16 @@ void FixtureGroup::resignFixture(quint32 id)
             it++;
     }
 
+    hold.done();
     emit changed(this->id());
 }
 
 bool FixtureGroup::resignHead(const QLCPoint& pt)
 {
+    BetweenFrames hold(doc());
     const int removed = m_heads.remove(pt);
     m_headSubGroup.remove(pt);
+    hold.done();
     if (removed)
         emit changed(this->id());
 
@@ -300,6 +316,9 @@ bool FixtureGroup::resignHead(const QLCPoint& pt)
 
 void FixtureGroup::swap(const QLCPoint& a, const QLCPoint& b)
 {
+    if (a.x() < 0 || a.y() < 0 || b.x() < 0 || b.y() < 0)
+        return;
+    BetweenFrames hold(doc());
     GroupHead ah = m_heads.value(a);
     GroupHead bh = m_heads.value(b);
 
@@ -319,12 +338,15 @@ void FixtureGroup::swap(const QLCPoint& a, const QLCPoint& b)
     if (bsg != 0) m_headSubGroup[a] = bsg; else m_headSubGroup.remove(a);
     if (asg != 0) m_headSubGroup[b] = asg; else m_headSubGroup.remove(b);
 
+    hold.done();
     emit changed(this->id());
 }
 
 void FixtureGroup::reset()
 {
+    BetweenFrames hold(doc());
     m_heads.clear();
+    hold.done();
     emit changed(this->id());
 }
 
@@ -442,6 +464,7 @@ void FixtureGroup::setFollows(const QList<quint32> &groupIds)
         QSet<quint64> keys;
         for (const GroupHead &gh : theirs)
             keys.insert((quint64(gh.fxi) << 32) | quint32(gh.head));
+        BetweenFrames hold(d);
         for (auto it = m_heads.constBegin(); it != m_heads.constEnd(); ++it)
             if (keys.contains((quint64(it.value().fxi) << 32) | quint32(it.value().head))
                 && !m_headSubGroup.contains(it.key()))
@@ -474,6 +497,7 @@ bool FixtureGroup::syncFollowed()
                 wanted.insert(keyOf(it.value()), gid);
     }
 
+    BetweenFrames hold(d);
     // Gone from the group it came from: gone here, or another's it is also in.
     bool differs = false;
     QHash<quint64, QLCPoint> here;
@@ -566,6 +590,8 @@ bool FixtureGroup::syncFollowed()
         differs = true;
     }
 
+    hold.done();
+
     if (differs)
         emit changed(this->id());
     return differs;
@@ -621,7 +647,9 @@ void FixtureGroup::setPlotView(PlotView view)
 
 void FixtureGroup::setSize(const QSize& sz)
 {
+    BetweenFrames hold(doc());
     m_size = sz;
+    hold.done();
     emit changed(this->id());
 }
 
@@ -695,6 +723,7 @@ bool FixtureGroup::loadXML(QXmlStreamReader &xmlDoc)
 
     // Assign the ID to myself
     m_id = id;
+    QList<QPair<GroupHead, quint32> > offTheGrid;     // and their sub-groups
 
     while (xmlDoc.readNextStartElement())
     {
@@ -709,7 +738,12 @@ bool FixtureGroup::loadXML(QXmlStreamReader &xmlDoc)
             int head = xmlDoc.readElementText().toInt(&headok);
 
             // Don't use assignFixture() here because it assigns complete fixtures at once
-            if (xok == true && yok == true && idok == true && headok == true)
+            if (xok && yok && idok && headok && (x < 0 || y < 0))
+            {
+                // Off the grid, in a damaged file: it takes a free cell below
+                offTheGrid << qMakePair(GroupHead(id, head), subGroup);
+            }
+            else if (xok == true && yok == true && idok == true && headok == true)
             {
                 m_heads[QLCPoint(x, y)] = GroupHead(id, head);
                 if (subGroup != 0)
@@ -771,6 +805,20 @@ bool FixtureGroup::loadXML(QXmlStreamReader &xmlDoc)
             qWarning() << Q_FUNC_INFO << "Unknown fixture group tag:" << xmlDoc.name();
             xmlDoc.skipCurrentElement();
         }
+    }
+
+    // Lights saved off the grid stay in the group, in its first free cells
+    int cell = 0;
+    const int wide = qMax(1, m_size.width());
+    for (const auto &off : std::as_const(offTheGrid))
+    {
+        while (m_heads.contains(QLCPoint(cell % wide, cell / wide)))
+            ++cell;
+        const QLCPoint at(cell % wide, cell / wide);
+        m_heads[at] = off.first;
+        if (off.second != 0)
+            m_headSubGroup[at] = off.second;
+        m_size = QSize(wide, qMax(m_size.height(), at.y() + 1));
     }
 
     return true;

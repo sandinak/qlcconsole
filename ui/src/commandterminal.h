@@ -193,25 +193,25 @@ private:
     void fitTitle();
     static void settingsChanged(void (CommandTerminal::*alsoSay)() = nullptr);
 
-    KeyboardFrame *m_frame;
-    KeyboardFrame *m_lineFrame;
-    QVBoxLayout *m_column;
-    QWidget *m_title;
-    QHBoxLayout *m_titleRow;
-    QLabel *m_titlePath;
-    QToolButton *m_more;
+    KeyboardFrame *m_frame = nullptr;
+    KeyboardFrame *m_lineFrame = nullptr;
+    QVBoxLayout *m_column = nullptr;
+    QWidget *m_title = nullptr;
+    QHBoxLayout *m_titleRow = nullptr;
+    QLabel *m_titlePath = nullptr;
+    QToolButton *m_more = nullptr;
     QList<QAction *> m_places;
-    QToolButton *m_fold;
-    QWidget *m_space;
-    CommandRecord *m_record;
-    QTextBrowser *m_help;
+    QToolButton *m_fold = nullptr;
+    QWidget *m_space = nullptr;
+    CommandRecord *m_record = nullptr;
+    QTextBrowser *m_help = nullptr;
     QList<QWidget *> m_strips;          //!< addOverLine()
-    CommandMessage *m_message;
-    QHBoxLayout *m_lineRow;
-    CommandPrompt *m_prompt;
-    QLineEdit *m_line;
-    QToolButton *m_openButton;
-    QToolButton *m_helpButton;
+    CommandMessage *m_message = nullptr;
+    QHBoxLayout *m_lineRow = nullptr;
+    CommandPrompt *m_prompt = nullptr;
+    QLineEdit *m_line = nullptr;
+    QToolButton *m_openButton = nullptr;
+    QToolButton *m_helpButton = nullptr;
     QStringList m_names;                //!< as the title says them
     QList<Entry> m_entries;
     Colours m_colours;

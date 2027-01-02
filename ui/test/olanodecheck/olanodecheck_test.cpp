@@ -23,6 +23,7 @@
 #include <QSpinBox>
 #include <QCheckBox>
 #include <QLabel>
+#include <QTimer>
 #include <QFile>
 #include <QDir>
 #include <QtTest>
@@ -51,12 +52,19 @@ public:
     QStringList requests;                   ///< "GET /json/server_stats"
     /** Answer as some other web server on that port would (not OLA). */
     bool notOla = false;
+    /** Each answer takes this long, as on a busy Raspberry Pi. */
+    int delayMs = 0;
 
     FakeOlad()
     {
         connect(this, &QTcpServer::newConnection, this, [this]() {
             while (QTcpSocket *s = nextPendingConnection())
-                connect(s, &QTcpSocket::readyRead, s, [this, s]() { serve(s); });
+                connect(s, &QTcpSocket::readyRead, s, [this, s]() {
+                    if (delayMs > 0)
+                        QTimer::singleShot(delayMs, s, [this, s]() { serve(s); });
+                    else
+                        serve(s);
+                });
         });
     }
 
@@ -396,9 +404,11 @@ void OlaNodeCheck_Test::aNodeIsAskedOnlySoMuch()
     }
     list["universes"] = unis;
     olad.answers["/json/universe_plugin_list"] = QJsonDocument(list).toJson();
+    QCOMPARE(check.m_mostUniverses, 512);
+    check.m_mostUniverses = 50;         // the same, sooner
     check.probe("127.0.0.1");
     QTRY_VERIFY_WITH_TIMEOUT(check.node("127.0.0.1"), 20000);
-    QCOMPARE(olad.requests.filter("universe_info").size(), 512);
+    QCOMPARE(olad.requests.filter("universe_info").size(), 50);
 
     // Far too long for a node's answer: given up, so it is not one.
     FakeOlad other;
@@ -411,6 +421,32 @@ void OlaNodeCheck_Test::aNodeIsAskedOnlySoMuch()
     again.setWebPort(other.serverPort());
     again.probe("127.0.0.1");
     QTRY_VERIFY(again.isNotOla("127.0.0.1"));
+}
+
+void OlaNodeCheck_Test::aSlowNodeWithManyUniversesIsRead()
+{
+    FakeOlad olad;
+    olad.seed(capture());
+    QVERIFY(olad.listen(QHostAddress::LocalHost));
+    OlaNodeCheck check(m_doc);
+    check.setWebPort(olad.serverPort());
+
+    QJsonObject list = capture().value("universe_plugin_list").toObject();
+    QJsonArray unis;
+    for (int i = 1; i <= 120; ++i)
+    {
+        unis << QJsonObject{ { "id", i }, { "name", "u" } };
+        olad.answers.insert(QStringLiteral("/json/universe_info?id=%1").arg(i),
+                            QJsonDocument(QJsonObject{ { "id", i }, { "name", "u" } }).toJson());
+    }
+    list["universes"] = unis;
+    olad.answers["/json/universe_plugin_list"] = QJsonDocument(list).toJson();
+    // All of them take over 4 s, each one a fifth: none is late.
+    olad.delayMs = 200;
+    check.probe("127.0.0.1");
+    QTRY_VERIFY_WITH_TIMEOUT(check.node("127.0.0.1") || check.isNotOla("127.0.0.1"), 60000);
+    QVERIFY(check.node("127.0.0.1"));
+    QCOMPARE(olad.requests.filter("universe_info").size(), 120);
 }
 
 void OlaNodeCheck_Test::theConnectionSettingsSayItAsItIsTyped()

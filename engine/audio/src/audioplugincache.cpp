@@ -139,8 +139,8 @@ QStringList AudioPluginCache::getSupportedFormats()
 
 AudioDecoder *AudioPluginCache::getDecoderForFile(const QString &filename)
 {
-    QFile fn(filename);
-    if (fn.exists() == false)
+    // Only a file has an end for a decoder to come to
+    if (QFileInfo(filename).isFile() == false)
         return NULL;
 
     foreach (QString path, m_pluginsMap)

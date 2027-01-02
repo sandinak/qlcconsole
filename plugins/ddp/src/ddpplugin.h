@@ -120,6 +120,9 @@ public:
     Q_INVOKABLE void setKeepAlive(int ms);
     /** Frames sent to @p ip so far (each one or more packets). */
     Q_INVOKABLE int framesSent(const QString &ip) const;
+    /** Frames to @p ip the OS refused to send (each logged; the frame goes
+     *  again with the next write). */
+    Q_INVOKABLE int sendFailures(const QString &ip) const;
 
 private:
     /** One universe patched here: where its channels go. */
@@ -142,6 +145,7 @@ private:
         qint64 sentAt = 0;          ///< ms on m_clock
         quint8 seq = 0;
         int frames = 0;
+        int failures = 0;           ///< frames the OS would not send
     };
 
     /** How many of a universe's channels @p t sends. */
@@ -161,6 +165,7 @@ private:
     QUdpSocket *m_socket = nullptr;
     quint16 m_port = defaultPort;
     int m_keepAliveMs = keepAliveMs;
+    int m_packetData = maxDataPerPacket;    ///< data bytes a packet (a test makes one too big to send)
     QElapsedTimer m_clock;          ///< started once; only ever goes forward
 };
 

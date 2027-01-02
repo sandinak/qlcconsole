@@ -26,6 +26,7 @@
 
 #include "function.h"
 #include "doc.h"
+#include "qlcfile.h"
 
 #define KXMLShowFunctionID QStringLiteral("ID")
 #define KXMLShowFunctionStartTime QStringLiteral("StartTime")
@@ -299,7 +300,7 @@ bool ShowFunction::loadXML(QXmlStreamReader &root)
             source = TempoDetected;
         else if (src == QLatin1String("None"))
             source = TempoNone;
-        setTempo(attrs.value(KXMLShowFunctionTempo).toString().toDouble(),
+        setTempo(QLCFile::number(attrs.value(KXMLShowFunctionTempo)),
                  attrs.value(KXMLShowFunctionDownbeat).toString().toInt(), source);
         // A map (Q400 tempo map): an older show has the one tempo
         if (attrs.hasAttribute(KXMLShowFunctionTempoMap) && tempoBpm() > 0)

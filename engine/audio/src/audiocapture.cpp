@@ -53,19 +53,19 @@ AudioCapture::AudioCapture (QObject* parent)
     QSettings settings;
     QVariant var = settings.value(SETTINGS_AUDIO_INPUT_SRATE);
 
-    if (var.isValid() == true)
+    if (var.toInt() > 0)
         m_sampleRate = qBound(8000, var.toInt(), 192000);
 
     var = settings.value(SETTINGS_AUDIO_INPUT_CHANNELS);
 
-    if (var.isValid() == true)
-        m_channels = qBound(1, var.toInt(), 32);
+    if (var.toInt() > 0)
+        m_channels = qMin(var.toInt(), AUDIO_MAX_CHANNELS);
 
-    qDebug() << "[AudioCapture] initialize" << m_sampleRate << m_channels;
+    qDebug() << "[AudioCapture] initialize" << m_sampleRate.load() << m_channels;
 
     m_captureSize = m_bufferSize * m_channels;
 
-    m_audioBuffer = new int16_t[m_captureSize];
+    m_audioBuffer = new int16_t[m_captureSize]();
     m_audioMixdown = new int16_t[m_bufferSize];
     m_fftInputBuffer = new double[m_bufferSize];
 #ifdef HAS_FFTW3
@@ -86,6 +86,7 @@ AudioCapture::~AudioCapture()
     // stop() has to be called from the implementation class
     Q_ASSERT(!this->isRunning());
 
+    delete m_beatTracker;
     delete[] m_audioBuffer;
     delete[] m_audioMixdown;
     delete[] m_fftInputBuffer;
@@ -95,6 +96,23 @@ AudioCapture::~AudioCapture()
     if (m_fftOutputBuffer)
         fftw_free(m_fftOutputBuffer);
 #endif
+}
+
+void AudioCapture::setFormat(unsigned int sampleRate, unsigned int channels)
+{
+    if (sampleRate == 0 || channels == 0)
+        return;
+    QMutexLocker locker(&m_mutex);
+    m_sampleRate = sampleRate;
+    if (channels != m_channels)
+    {
+        m_channels = channels;
+        m_captureSize = m_bufferSize * m_channels;
+        delete[] m_audioBuffer;
+        m_audioBuffer = new int16_t[m_captureSize]();
+    }
+    m_beatTracker->setFormat(int(sampleRate), int(m_bufferSize), int(channels));
+    m_beatTracker->setBand(40.0, 400.0);
 }
 
 int AudioCapture::defaultBarsNumber() const
@@ -108,7 +126,6 @@ void AudioCapture::registerBandsNumber(int number)
 
     QMutexLocker locker(&m_mutex);
 
-    bool firstBand = m_fftMagnitudeMap.isEmpty();
     if (number > 0 && number <= FREQ_SUBBANDS_MAX_NUMBER)
     {
         if (m_fftMagnitudeMap.contains(number) == false)
@@ -121,11 +138,10 @@ void AudioCapture::registerBandsNumber(int number)
         else
             m_fftMagnitudeMap[number].m_registerCounter++;
 
-        if (firstBand)
-        {
-            locker.unlock();
-            start();
-        }
+        // Running already: nothing. Not running with others waiting: the
+        // device wasn't there (or not allowed) when they asked; try again.
+        locker.unlock();
+        start();
     }
 }
 
@@ -249,9 +265,10 @@ void AudioCapture::processData()
     // 2) Mix down to mono (int16 -> int16)
     for (i = 0; i < m_bufferSize; i++)
     {
-        m_audioMixdown[i] = 0;
+        int sum = 0;
         for (j = 0; j < m_channels; j++)
-            m_audioMixdown[i] += m_audioBuffer[i*m_channels + j] / m_channels;
+            sum += m_audioBuffer[i*m_channels + j];
+        m_audioMixdown[i] = int16_t(sum / int(m_channels));
     }
 
     // 2a) DC removal + RMS (silence gate)
@@ -287,7 +304,7 @@ void AudioCapture::processData()
                 buf = QVector<double>(barsNumber);
             else
                 buf.fill(0.0);
-            emit dataProcessed(buf.data(), buf.size(), maxMagnitude, power);
+            emit dataProcessed(buf, maxMagnitude, power);
         }
         return;
     }
@@ -338,25 +355,9 @@ void AudioCapture::processData()
 
         const double rawPower = 32768.0 * pwrSum * qSqrt(M_2PI) / double(barsNumber);
         m_signalPower = smoothPower(rawPower);
-        emit dataProcessed(m_fftMagnitudeMap[barsNumber].m_fftMagnitudeBuffer.data(),
-                           m_fftMagnitudeMap[barsNumber].m_fftMagnitudeBuffer.size(),
+        emit dataProcessed(m_fftMagnitudeMap[barsNumber].m_fftMagnitudeBuffer,
                            maxMagnitude, m_signalPower);
     }
-}
-
-
-void AudioCapture::makeRoomForFormat()
-{
-    QMutexLocker locker(&m_mutex);
-    m_channels = qMax(1u, m_channels);
-    const unsigned int size = m_bufferSize * m_channels;
-    if (size != m_captureSize)
-    {
-        delete[] m_audioBuffer;
-        m_audioBuffer = new int16_t[size]();
-        m_captureSize = size;
-    }
-    m_beatTracker->setFormat(int(m_sampleRate), int(m_bufferSize), int(m_channels));
 }
 
 void AudioCapture::run()
@@ -370,7 +371,6 @@ void AudioCapture::run()
         qWarning() << "[AudioCapture] Could not initialize audio capture, abandon";
         return;
     }
-    makeRoomForFormat();
 
     while (!m_userStop)
     {

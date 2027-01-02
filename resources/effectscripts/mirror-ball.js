@@ -28,7 +28,7 @@
 */
 (function() {
     var effect = new Object;
-    effect.apiVersion  = 1;
+    effect.apiVersion  = 2;
     effect.version     = 1;
     effect.name        = "Mirror Ball";
     effect.description = "Spots of a turning mirror ball sweep across the set, lighting each light where it stands";
