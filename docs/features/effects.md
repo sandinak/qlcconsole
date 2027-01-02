@@ -950,6 +950,7 @@ where it is.
 | Effect | What it does |
 |---|---|
 | **Ballyhoo** | Wide, pseudo-random audience-scan sweeps |
+| **Bounce** | One beam, passed from light to light on the beat (see [Bounce](#bounce)) |
 | **Diamond** / **Figure-8** / **Lissajous** | Shapes traced by each head |
 | **Drawn Path** | Heads follow a path you draw in the look editor |
 | **Free Spin** | Turns heads that rotate endlessly on pan or tilt round and round — see [Free Spin](#free-spin) |
@@ -960,6 +961,55 @@ where it is.
 | **Sweep** | A synchronised pan or tilt scan with a cascade |
 | **Wander** | Organic drift, each head on its own path |
 
+
+### Bounce
+
+**Bounce** makes one beam go round the rig. On every beat one moving light
+comes up with its beam on the next light, and on the next beat that light has
+it, on another one: the beam seems to bounce from light to light.
+
+![Moving lights hung over the stage and standing on it, seen from the front. One of them is up, its beam on another light, and the rest are dark](../images/effects-bounce.png)
+
+1. Put two or more moving lights on a layer: hung and on the floor, or on
+   both sides of the stage, make the longest bounces.
+2. Give the layer a Colour and a Dimmer, and add **Bounce**. It is never
+   brighter than the Dimmer.
+3. Use haze. A beam is only there to see in haze.
+
+It goes by the [plot](lighting-studio.md): each light has to be placed on it
+the way it really stands. The layer page's **Goes round** says how many of the
+lights the beam goes round, how many bounces a second their heads keep up
+with, and which lights are left out. Put the mouse on it to see why.
+
+| Setting | Does |
+|---|---|
+| **Timing**, **Division**, **Speed** | **On the beat**: every beat, bar or half beat. **Free**: so many bounces a second |
+| **Path** | **New Each Round**: another way through the lights every time round, so each light has turned while it was dark. **Same Each Round**: always the same way, so no head has to move, however fast it goes |
+| **Beams Held** | How many of the last beams stay up. 1 is one beam; more is a path that grows and lets go of its end; every light, with Same Each Round, is a web |
+| **Colors** | With two or more colours on the layer: the next one on every bounce, or each light as the layer has it |
+| **Fade Out** | How long a beam takes to go once it is passed on, in seconds (0.2) |
+
+Under **More Effect Settings**:
+
+| Setting | Does |
+|---|---|
+| **Oldest Beam** | With beams held: the level of the oldest, of the newest one's (40%) |
+| **Into the House** | **Never**: no beam that would come down on the audience behind the light it is passed to. **Allowed**: such a beam may be used too |
+| **Pattern** | Which way round. 0 is this effect's own; another number is another way, the same every night |
+
+What it does by itself:
+
+- **A light that can't pass it on is left out, dark**: its head can't reach
+  another light, a curtain or a set piece is in between, or the beam would go
+  on into the audience or into a place marked to stay dark. That goes by the
+  whole beam, zoomed as wide as the light can, so a wash is left out sooner
+  than a spot. When a curtain opens, the lights behind it join in.
+- **Nothing sweeps across the stage.** A light turns to its next place while
+  it is dark, and comes up only once its beam is there. With music quicker
+  than the heads, some come up late or stay dark: take **Same Each Round**.
+- **It can end on someone.** Give the layer an **Aim** and let the effect run
+  Once or N times: the last bounce lands on the Aim target.
+- **Lasers, flames and hazers never take part.**
 
 ### Beam Shapes
 

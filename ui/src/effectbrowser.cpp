@@ -120,6 +120,8 @@ public:
         else if (pv.kind == EffectBrowser::Preview::Position)
             paintPosition(p, QRect(r.left(), r.top() + 1, kStripW, r.height() - 2), pv,
                           m_browser->m_paths.value(path));
+        else if (pv.kind == EffectBrowser::Preview::Passes)
+            paintPasses(p, QRect(r.left(), r.top() + 1, kStripW, r.height() - 2), pv);
         else if (pv.kind == EffectBrowser::Preview::Gobo || pv.kind == EffectBrowser::Preview::Beam)
             paintBeams(p, QRect(r.left(), r.top() + 1, kStripW, r.height() - 2), pv);
         else
@@ -198,6 +200,31 @@ public:
     }
 
 private:
+    /* Lights hung and lights on the floor, and the beam one of them has on
+       another (Bounce). */
+    static void paintPasses(QPainter *p, const QRect &box, const EffectBrowser::Preview &pv)
+    {
+        p->save();
+        p->setRenderHint(QPainter::Antialiasing);
+        p->setPen(Qt::NoPen);
+        p->setBrush(QColor(20, 20, 24));
+        p->drawRoundedRect(box.adjusted(-2, 0, 2, 0), 3, 3);
+        auto on = [&box](const QPointF &at) {
+            return QPointF(box.left() + 3 + at.x() * (box.width() - 6), box.top() + 4 + at.y() * (box.height() - 8));
+        };
+        p->setBrush(QColor(70, 70, 78));
+        for (const QPointF &at : pv.spots)
+            p->drawEllipse(on(at), 1.5, 1.5);
+        for (const QPair<QLineF, double> &b : pv.passes)
+        {
+            QColor c(255, 235, 200);
+            c.setAlphaF(float(qBound(0.0, b.second, 1.0)));
+            p->setPen(QPen(c, 2.0, Qt::SolidLine, Qt::RoundCap));
+            p->drawLine(on(b.first.p1()), on(b.first.p2()));
+        }
+        p->restore();
+    }
+
     /* A matrix effect's box: each pixel a square, the white rows' unlit
        pixels a shade warmer than the RGB rows', so the rows read. */
     static void paintMatrix(QPainter *p, const QRect &box, const EffectBrowser::Preview &pv)
@@ -1080,6 +1107,34 @@ EffectBrowser::Preview EffectBrowser::previewWith(Run *run, double t, bool steer
         inputs.setProperty(QStringLiteral("_caught"),
                            eng->toScriptValue(QByteArray(reinterpret_cast<const char *>(caught.constData()),
                                                          caught.size() * qsizetype(sizeof(float)))));
+    }
+    if (run->script.wantsBounce())
+    {
+        // Every other light hung, the rest on the floor, and one way round
+        // them all: each light takes every fifth.
+        QJSValue route = eng->newObject();
+        QJSValue of = eng->newArray(kLights), has = eng->newArray(kLights), turn = eng->newArray(kLights),
+                 travel = eng->newArray(kLights), at = eng->newArray(kLights * 3);
+        for (int i = 0; i < kLights; ++i)
+        {
+            of.setProperty(quint32(i), i);
+            has.setProperty(quint32(i), true);
+            turn.setProperty(quint32(i), (i * 5) % kLights);
+            travel.setProperty(quint32(i), 0.0);
+            at.setProperty(quint32(i * 3), i * 0.5);
+            at.setProperty(quint32(i * 3 + 1), 0.0);
+            at.setProperty(quint32(i * 3 + 2), i % 2 == 0 ? 3.0 : 0.0);
+        }
+        route.setProperty(QStringLiteral("built"), 1);
+        route.setProperty(QStringLiteral("of"), of);
+        route.setProperty(QStringLiteral("at"), at);
+        route.setProperty(QStringLiteral("has"), has);
+        route.setProperty(QStringLiteral("turn"), turn);
+        route.setProperty(QStringLiteral("travel"), travel);
+        inputs.setProperty(QStringLiteral("_bounce"), route);
+    }
+    if (run->script.sharesLevel())
+    {
         inputs.setProperty(QStringLiteral("_dt"), run->tickedAt < 0.0 ? 0.0 : qBound(0.0, t - run->tickedAt, 1.0));
         run->tickedAt = t;
     }
@@ -1146,6 +1201,21 @@ EffectBrowser::Preview EffectBrowser::previewWith(Run *run, double t, bool steer
             const double px = std::fmod(std::fmod(a.x(), 540.0) + 540.0, 540.0) / 540.0;
             const double ty = std::fmod(std::fmod(a.y(), 270.0) + 270.0, 270.0) / 270.0;
             pv.spots << QPointF(px, ty);
+        }
+        return pv;
+    }
+    if (run->script.wantsBounce())
+    {
+        pv.kind = Preview::Passes;
+        for (int i = 0; i < kLights; ++i)
+        {
+            const QPointF from(i / double(kLights - 1), i % 2 == 0 ? 0.0 : 1.0);
+            pv.spots << from;
+            const QJSValue o = result.property(quint32(i));
+            const double up = num(o.property(QStringLiteral("dimmer")));
+            if (o.isObject() && up > 0.0)
+                pv.passes << qMakePair(QLineF(from, QPointF(num(o.property(QStringLiteral("aimX"))) / 0.5 / (kLights - 1),
+                                                            1.0 - num(o.property(QStringLiteral("aimZ"))) / 3.0)), up);
         }
         return pv;
     }

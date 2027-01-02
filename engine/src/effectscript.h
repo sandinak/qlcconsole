@@ -136,8 +136,8 @@ public:
      *  reason, where it would have run without what it asks for: no light,
      *  and no word. Raise it in the release that adds to the API
      *  (docs/dev/EFFECTSCRIPT_API.md, "API versions"): 1 is 0.6 and before,
-     *  2 is 0.7. */
-    static constexpr int ApiVersion = 2;
+     *  2 is 0.7, 3 is 0.8. */
+    static constexpr int ApiVersion = 3;
     int         apiVersion()   const { return m_apiVersion; }
     /** Generator content version (effect.version; default 1). Bumped by the
      *  author when params/behaviour change; used to reason about Effects
@@ -230,6 +230,16 @@ public:
      *  as "_caught", by the look's catches and reach. Declared as
      *  `effect.catches = true`. */
     bool        wantsCaught() const { return m_wantsCaught; }
+    /** It passes one beam from moving light to moving light (Bounce,
+     *  BounceRoute): it runs on lights that point (the fixture type
+     *  "pointing"), and gets the route as "_bounce" -- by the look's path,
+     *  house and pattern -- and where each head really points as "_beams".
+     *  Declared as `effect.bounces = true`. */
+    bool        wantsBounce() const { return m_wantsBounce; }
+    /** What it answers as a level is a share of the level the light has
+     *  under it, as that fades with its cue, never part way over it: an
+     *  effect that says which lights are up (Catch, Bounce). */
+    bool        sharesLevel() const { return m_wantsCaught || m_wantsBounce; }
     /** It reads the cue's time as "_cueTime" (seconds): the look's Length,
      *  else the chase step or Show Tree cue it plays in, else its
      *  naturalDurationMs -- what a one-shot's run length is. Declared as
@@ -421,6 +431,7 @@ private:
     QString     m_mirrorPairsParam;
     bool        m_wantsFloorFollow = false;
     bool        m_wantsCaught = false;
+    bool        m_wantsBounce = false;
     bool        m_wantsCueTime = false;
     bool        m_playsPalettes = false;
     bool        m_endsWhenDone = false;

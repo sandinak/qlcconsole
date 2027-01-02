@@ -70,6 +70,7 @@ public:
     struct Beam
     {
         quint32 fixture = 0xFFFFFFFF;
+        int head = -1;              ///< the arm it is (AimSolver::arms()), -1 the whole light
         QVector3D origin;           ///< where it shines from, metres
         QVector3D dir;              ///< unit vector
         QVector3D at;               ///< where it lands (lands), metres

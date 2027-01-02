@@ -1308,6 +1308,11 @@ layer's lights that can't point: **Runs on** says how many, and that the
 rest are what they catch. With **Catches: A Person** a **Person** row says
 who (the layer's Aim target; *Nobody* until you pick one).
 
+**Bounce** ([what it does](effects.md#bounce)) has a row **Goes round**: how
+many of the layer's lights the beam is passed between, how many bounces a
+second their heads keep up with, and how many are left out. The mouse on it
+says which and why.
+
 **An effect on the cue is one effect across its layers.** Drop it on the
 cue (or `cue look effect Sinelon`): a Sinelon runs across the stage as one,
 over every layer of the cue's own, laid out by where the fixtures stand.

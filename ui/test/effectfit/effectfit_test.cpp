@@ -290,6 +290,54 @@ void EffectFit_Test::catchPreviewsABeamSweepingPast()
     }
 }
 
+/* Bounce wants two lights that point, or more: filed with the movement
+   effects, and with one of them, pars or a laser it says why not. */
+void EffectFit_Test::bounceRunsOnLightsThatPoint()
+{
+    Fixture *mover = kind(m_doc, "mover"), *arms = kind(m_doc, "twoarm"), *par = kind(m_doc, "par");
+    Fixture *laser = add(m_doc, "Laserworld/Laserworld-CS-1000RGB-MkII.qxf", "11 channel");
+    QVERIFY(mover && arms && par && laser);
+    const EffectFit::Need need = needOf(m_doc, "Bounce");
+    QCOMPARE(EffectScriptCache::categoryForTypes(need.types), QString("Position"));
+    EffectFit::Result r = EffectFit::fit(need, EffectFit::targetsOf(m_doc, { mover->id(), arms->id(), par->id(), laser->id() }));
+    QVERIFY(r.fits);
+    QCOMPARE(r.runsOn, 2);
+    QCOMPARE(r.of, 4);
+    r = EffectFit::fit(need, EffectFit::targetsOf(m_doc, { mover->id(), par->id() }));
+    QVERIFY(!r.fits);
+    QVERIFY2(r.why.contains("two or more moving lights"), qPrintable(r.why));
+}
+
+/* Its preview in the effect list: one beam, from a light to another one,
+   and another one later. */
+void EffectFit_Test::bouncePreviewsOneBeamGoingRound()
+{
+    EffectScriptCache *cache = m_doc->effectScriptRunner()->cache();
+    QLCPalette *look = new QLCPalette(QLCPalette::Effect, m_doc);
+    QVERIFY(m_doc->addPalette(look));
+    LookEditor ed(m_doc);
+    ed.setPalette(look->id());
+    EffectBrowser *browser = ed.m_effectBrowser;
+    QVERIFY(browser != nullptr);
+    const QString path = cache->scriptPath("Bounce");
+    QVERIFY(!path.isEmpty());
+    const EffectBrowser::Preview first = browser->previewFrame(path);
+    QCOMPARE(first.kind, EffectBrowser::Preview::Passes);
+    QCOMPARE(first.spots.size(), 16);
+    // (Two for a moment, as one fades and the next is up.)
+    QVERIFY2(first.passes.size() == 1 || first.passes.size() == 2, qPrintable(QString::number(first.passes.size())));
+    for (const QPair<QLineF, double> &b : first.passes)
+    {
+        QVERIFY(first.spots.contains(b.first.p1()));
+        double off = 1.0;
+        for (const QPointF &at : first.spots)
+            off = qMin(off, QLineF(at, b.first.p2()).length());
+        QVERIFY2(off < 0.01 && b.first.length() > 0.1, qPrintable(QString("%1 off any light").arg(off)));
+    }
+    auto from = [](const EffectBrowser::Preview &pv) { return pv.passes.isEmpty() ? QPointF(-1, -1) : pv.passes.last().first.p1(); };
+    QTRY_VERIFY(from(browser->previewFrame(path)) != from(first));
+}
+
 /* An effect that measures from where it starts has a preview too: a Ring runs
    out from the middle of the row, dark on both sides of it. */
 void EffectFit_Test::ringPreviewsItsRingGoingOut()

@@ -89,3 +89,8 @@
 2 tag.floor
 2 tag.laser
 2 tag.strobe
+3 effect.bounces
+3 inputs._beams
+3 inputs._bounce
+3 inputs._bounceEnd
+3 tag.pointing

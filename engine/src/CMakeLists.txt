@@ -240,6 +240,7 @@ add_library(${module_name} SHARED
     followspotdrive.cpp followspotdrive.h
     floorfollow.cpp floorfollow.h
     lightcatch.cpp lightcatch.h
+    bounceroute.cpp bounceroute.h
     stagebeams.cpp stagebeams.h
     focusobservation.cpp focusobservation.h
     followspotframing.cpp followspotframing.h

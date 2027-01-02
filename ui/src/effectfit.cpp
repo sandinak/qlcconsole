@@ -26,6 +26,7 @@
 #include "freerotation.h"
 #include "colourmix.h"
 #include "fixturerest.h"
+#include "bounceroute.h"
 #include "lightcatch.h"
 
 #define tr(s) QCoreApplication::translate("EffectFit", s)
@@ -43,6 +44,7 @@ EffectFit::Caps EffectFit::capsOf(const Fixture *fixture)
     c.freeRotate = FreeRotation::canSpin(fixture);
     c.strobe = FixtureRest::takesStrobe(fixture);
     c.fixed = LightCatch::catches(fixture);
+    c.passes = BounceRoute::passes(fixture);
     c.laser = FixtureRest::hasLaserPatterns(fixture);
     for (quint32 i = 0; i < fixture->channels(); ++i)
     {
@@ -180,6 +182,13 @@ bool EffectFit::typesMatch(const QStringList &types, const Caps &c)
         rest.removeAll(QStringLiteral("fixed"));
         return c.fixed && typesMatch(rest, c);
     }
+    // "pointing" (Bounce): a light that can point, never a laser.
+    if (types.contains(QLatin1String("pointing")))
+    {
+        QStringList rest = types;
+        rest.removeAll(QStringLiteral("pointing"));
+        return c.passes && typesMatch(rest, c);
+    }
     for (const QString &tl : types)
     {
         if ((tl == QLatin1String("rgb") || tl == QLatin1String("rgbw") || tl == QLatin1String("rgba")
@@ -235,7 +244,9 @@ EffectFit::Result EffectFit::fit(const Need &need, const Targets &targets)
         if (ok)
             ++r.runsOn;
     }
-    r.fits = r.runsOn > 0;
+    // One light alone has nobody to pass its beam to.
+    const bool passes = need.types.contains(QLatin1String("pointing"));
+    r.fits = r.runsOn > (passes ? 1 : 0);
 
     if (r.fits)
     {
@@ -256,6 +267,8 @@ EffectFit::Result EffectFit::fit(const Need &need, const Targets &targets)
         r.why = tr("Needs a gobo wheel; none of these fixtures has one");
     else if (need.beam)
         r.why = tr("Needs zoom, iris or focus; none of these fixtures has one");
+    else if (passes)
+        r.why = tr("Needs two or more moving lights to pass the beam between them (lasers never do)");
     else if (need.types.contains(QLatin1String("fixed")))
         r.why = need.types.size() > 1
                 ? tr("Needs a light with colour that cannot point (a par, an uplight, a step bar): "

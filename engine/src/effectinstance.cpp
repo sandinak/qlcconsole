@@ -16,6 +16,7 @@
 #include "wledfixture.h"
 #include "colourmatch.h"
 #include "aimsolver.h"
+#include "bounceroute.h"
 #include "shareddimmer.h"
 #include "matriximage.h"
 
@@ -60,6 +61,20 @@
 #include <cstring>
 #include <optional>
 #include <algorithm>
+
+/* A Bounce's way round its lights (addBounce()). */
+struct EffectInstance::Bounce
+{
+    explicit Bounce(Doc *doc) : route(doc) { }
+    BounceRoute route;
+    BounceRoute::Settings settings;
+    QVector<GroupHead> lights;          // its lights: one a head, one an arm
+    QVector<int> of;                    // each cell's place in those, -1: none
+    QJSValue handed;                    // "_bounce", as the script has it
+    qint64 lookedMs = -1;               // when the rig was last looked at (nowMs())
+};
+
+EffectInstance::~EffectInstance() = default;
 
 EffectInstance::EffectInstance(Doc *doc, quint32 sceneId, quint32 effectPaletteId)
     : m_doc(doc)
@@ -761,6 +776,8 @@ void EffectInstance::runTick()
     QJSValue inputs   = buildInputsObject();
     if (m_script.wantsCaught())
         addCaught(inputs, cells);
+    else if (m_script.wantsBounce())
+        addBounce(inputs, cells);
     /* Whole cycles with the host's spread: each head waits at the floor,
        then plays its cycles floor to floor and holds there (phaseFull =
        _time × rate + phase is then the run's start plus the head's own
@@ -1530,6 +1547,24 @@ QList<quint32> EffectInstance::typeFiltered(QList<quint32> fxIds) const
             return fxIds;
     }
 
+    /* "pointing": the lights that can pass a beam on (Bounce): never a
+       laser, whatever else it is. */
+    if (types.contains(QLatin1String("pointing")))
+    {
+        fxIds.erase(std::remove_if(fxIds.begin(), fxIds.end(), [this](quint32 fid) {
+            const Fixture *fxi = m_doc->fixture(fid);
+            if (fxi == nullptr || fxi->fixtureMode() == nullptr)
+                return true;
+            auto known = m_canPass.constFind(fid);
+            if (known == m_canPass.constEnd() || known->first != fxi->fixtureMode())
+                known = m_canPass.insert(fid, qMakePair(static_cast<const void *>(fxi->fixtureMode()),
+                                                        BounceRoute::passes(fxi)));
+            return !known->second;
+        }), fxIds.end());
+        if (types.size() == 1)
+            return fxIds;
+    }
+
     /* "strobe": what the Strobe effect drives (FixtureRest::takesStrobe()),
        lasers only as its Lasers setting says -- a live setting, so what a
        fixture is is kept and the setting read each time. */
@@ -2015,6 +2050,23 @@ bool EffectInstance::aimCentre(QVector3D *centre) const
             return true;                // first Aim look wins, as for Stage Shape
         }
     }
+    return false;
+}
+
+bool EffectInstance::aimPoint(QVector3D *point) const
+{
+    const MonitorProperties *mp = m_doc->monitorProperties();
+    const Scene *sc = qobject_cast<const Scene *>(m_doc->function(m_sceneId));
+    if (mp == nullptr || sc == nullptr)
+        return false;
+    for (quint32 pid : sc->runtimePalettes())
+        if (const QLCPalette *ap = m_doc->palette(pid))
+            if (ap->type() == QLCPalette::Aim)
+                if (const StageTarget *st = mp->stageTarget(ap->stageTargetId()))
+                {
+                    *point = mp->targetAimPoint(st);
+                    return true;
+                }
     return false;
 }
 
@@ -3096,12 +3148,16 @@ QList<quint32> EffectInstance::sceneMovers(StageBeams &stage) const
    fixtures -- how much it has caught (0..1) and the colour of it (0..1 each,
    at full) -- and "_dt", the seconds since the last tick. Numbers, not an
    object a head: a rig of pixels asks for thousands, fifty times a second. */
-void EffectInstance::addCaught(QJSValue &inputs, const QList<EffectCell> &cells)
+void EffectInstance::addSince(QJSValue &inputs)
 {
     const qint64 now = nowMs();
     inputs.setProperty("_dt", m_caughtMs < 0 ? 0.0 : double(qBound(qint64(0), now - m_caughtMs, qint64(1000))) / 1000.0);
     m_caughtMs = now;
+}
 
+void EffectInstance::addCaught(QJSValue &inputs, const QList<EffectCell> &cells)
+{
+    addSince(inputs);
     QByteArray out(cells.size() * qsizetype(4 * sizeof(float)), '\0');
     if (m_stage != nullptr)
     {
@@ -3135,6 +3191,143 @@ void EffectInstance::addCaught(QJSValue &inputs, const QList<EffectCell> &cells)
         }
     }
     inputs.setProperty("_caught", m_script.engine()->toScriptValue(out));
+}
+
+/* "_bounce": the route, one object as long as it is the same one --
+     built   a count that goes up with every new route
+     of      each cell's light, -1 one that has none
+     at      where each light is: x, y, z (metres), light by light
+     has     whether each light has a turn
+     turn    the light of each bounce: it shines on the next one's
+     travel  what its head may need to get here from there (ms): a real
+             one is slower than MoveSpeed (BounceRoute::careful())
+   "_bounceEnd": where the last bounce of a run goes instead, x, y, z -- the
+   layer's Aim target, when that light can put its beam on it.
+   "_beams", a Float32Array's bytes, four numbers a light: which way its head
+   really points now, and the cosine of how far off its aim it may be and
+   still be there. All 0: nobody knows, so it is where it was sent. */
+void EffectInstance::addBounce(QJSValue &inputs, const QList<EffectCell> &cells)
+{
+    /** Never closer than this (degrees): pan by whole bytes is that coarse. */
+    static const double kThere = 2.0;
+    /** How often the rig is looked at again (ms): a light moved on the plot,
+     *  a curtain that opens. */
+    static const qint64 kLookMs = 250;
+
+    addSince(inputs);
+    QJSEngine *engine = m_script.engine();
+    if (!m_bounce)
+        m_bounce.reset(new Bounce(m_doc));
+
+    QVector<GroupHead> lights;
+    QVector<int> of;
+    of.reserve(cells.size());
+    QHash<quint32, QVector<int>> arms;
+    for (const EffectCell &c : cells)
+    {
+        auto known = arms.constFind(c.fixtureId);
+        if (known == arms.constEnd())
+            known = arms.insert(c.fixtureId, AimSolver::arms(m_doc->fixture(c.fixtureId)));
+        int light = -1;
+        if (known->isEmpty() || known->contains(c.head))
+        {
+            const GroupHead head(c.fixtureId, known->isEmpty() ? -1 : c.head);
+            light = int(lights.indexOf(head));
+            if (light < 0)
+            {
+                light = int(lights.size());
+                lights << head;
+            }
+        }
+        of << light;
+    }
+
+    const qint64 now = nowMs();
+    const BounceRoute::Settings settings = BounceRoute::settingsFrom(m_paramValues, m_effectPaletteId);
+    const bool same = m_bounce->handed.isObject() && lights == m_bounce->lights && settings == m_bounce->settings;
+    bool fresh = !same || of != m_bounce->of;
+    if (!same || m_bounce->lookedMs < 0 || now < m_bounce->lookedMs || now - m_bounce->lookedMs >= kLookMs)
+    {
+        fresh = m_bounce->route.work(lights, settings) || fresh;
+        m_bounce->lookedMs = now;
+    }
+    const QVector<BounceRoute::Turn> &turns = m_bounce->route.turns();
+    if (fresh)
+    {
+        m_bounce->lights = lights;
+        m_bounce->settings = settings;
+        m_bounce->of = of;
+        auto list = [engine](int size, auto &&value) {
+            QJSValue a = engine->newArray(uint(size));
+            for (int i = 0; i < size; ++i)
+                a.setProperty(quint32(i), value(i));
+            return a;
+        };
+        const int n = int(lights.size());
+        m_bounce->handed = engine->newObject();
+        m_bounce->handed.setProperty("built", double(m_bounce->route.workedOut()));
+        m_bounce->handed.setProperty("of", list(int(of.size()), [&of](int i) { return of.at(i); }));
+        m_bounce->handed.setProperty("at", list(n * 3, [this](int i) { return double(m_bounce->route.at(i / 3)[i % 3]); }));
+        m_bounce->handed.setProperty("has", list(n, [this](int i) { return m_bounce->route.why(i) == BounceRoute::HasTurn; }));
+        const int t = int(turns.size());
+        m_bounce->handed.setProperty("turn", list(t, [&turns](int i) { return turns.at(i).light; }));
+        m_bounce->handed.setProperty("travel", list(t, [&turns](int i) { return turns.at(i).travelMs * BounceRoute::careful(); }));
+    }
+
+    // A run that ends, ends on the layer's Aim: somebody stands there.
+    const int runs = int(inputs.property("_runs").toNumber());
+    QVector3D end;
+    const bool ends = runs > 0 && !turns.isEmpty() && aimPoint(&end)
+                      && m_bounce->route.lights(turns.at((runs - 1) % turns.size()).light, end);
+    if (ends)
+    {
+        QJSValue at = engine->newArray(3);
+        for (int i = 0; i < 3; ++i)
+            at.setProperty(quint32(i), double(end[i]));
+        inputs.setProperty("_bounceEnd", at);
+    }
+    inputs.setProperty("_bounce", m_bounce->handed);
+
+    QByteArray out(lights.size() * qsizetype(4 * sizeof(float)), '\0');
+    float *v = reinterpret_cast<float *>(out.data());
+    for (int i = 0; m_stage != nullptr && i < lights.size(); ++i, v += 4)
+        for (const StageBeams::Beam &b : m_stage->beamsOf(lights.at(i).fxi))
+            if (b.head == lights.at(i).head)
+            {
+                const double half = qRadiansToDegrees(std::atan(double(b.tanHalf)));
+                v[0] = b.dir.x();
+                v[1] = b.dir.y();
+                v[2] = b.dir.z();
+                v[3] = float(std::cos(qDegreesToRadians(qMax(kThere, 0.6 * half))));
+            }
+    inputs.setProperty("_beams", engine->toScriptValue(out));
+}
+
+bool EffectInstance::aimsWhole(const DmxWrite &w) const
+{
+    if (!m_script.wantsBounce())
+        return false;
+    const Fixture *fx = m_doc->fixture(w.fixtureId);
+    const QLCChannel *ch = fx != nullptr ? fx->channel(w.channel) : nullptr;
+    return ch != nullptr && (ch->group() == QLCChannel::Pan || ch->group() == QLCChannel::Tilt);
+}
+
+/* A head that was dark can go anywhere, and to any colour, at once: nobody
+   sees it. One that was up goes with its cue. */
+bool EffectInstance::wasDark(quint32 fixtureId, int arm) const
+{
+    const quint64 key = (quint64(fixtureId) << 32) | quint32(arm + 1);
+    auto known = m_wasDark.constFind(key);
+    if (known == m_wasDark.constEnd())
+    {
+        float level = 0.0f, r = 0.0f, g = 0.0f, b = 0.0f;
+        const auto was = m_before.constFind(fixtureId);
+        const Fixture *fx = m_doc->fixture(fixtureId);
+        if (was != m_before.constEnd() && fx != nullptr && fx->fixtureMode() != nullptr)
+            StageBeams::light(fx, *was, arm, level, r, g, b);
+        known = m_wasDark.insert(key, level <= 0.0f);
+    }
+    return *known;
 }
 
 QJSValue EffectInstance::buildInputsObject() const
@@ -4072,9 +4265,9 @@ EffectInstance::parseIntents(const QJSValue &intents,
                 put(IntentKey::B, qRound(c.blue() * lv));
                 anyKey = true;
             }
-            /* Catch's answer is a share of the light's level: of the
+            /* Catch's and Bounce's answer is a share of the light's level: of the
                effect's own Dimmer too. */
-            if (own->dimmer >= 0.0 && m_script.wantsCaught()
+            if (own->dimmer >= 0.0 && m_script.sharesLevel()
                 && (said[IntentKey::Dimmer].set || said[IntentKey::Level].set))
             {
                 const int place = said[IntentKey::Dimmer].set ? IntentKey::Dimmer : IntentKey::Level;
@@ -4095,6 +4288,7 @@ EffectInstance::parseIntents(const QJSValue &intents,
         auto iv = [&said](int key) -> const IntentValue & { return said[key]; };
 
         const EffectCell &cell = cells.at(i);
+        const int firstWrite = int(writes.size());
         quint32 fid  = cell.fixtureId;
         int     head = cell.head;
         const float envelope = envelopeFor(fid, head);   // this cell's, by the transition
@@ -4246,12 +4440,12 @@ EffectInstance::parseIntents(const QJSValue &intents,
         // (HTP could only push it up).  Per-fixture phase (script `spread`) makes
         // fixtures flicker independently rather than in unison.
         const IntentValue &dimVal = iv(IntentKey::Dimmer);
-        /* Catch's is a share of whatever level the light has, as "level" is:
+        /* Catch's and Bounce's is a share of whatever level the light has, as "level" is:
            it fades with its cue by itself (depthOfShare()). Where the look
            sets that level, and it can be read there (see "level" below);
            else a dimmer like any other's. */
         auto ofItsLevel = [this, fxi, fid](quint32 c) {
-            if (!m_script.wantsCaught() || !hasSceneBaseValue(fid, c))
+            if (!m_script.sharesLevel() || !hasSceneBaseValue(fid, c))
                 return false;
             const QLCChannel *ch = fxi->channel(c);
             return fxi->forcedHTPChannels().contains(int(c))
@@ -4762,6 +4956,14 @@ EffectInstance::parseIntents(const QJSValue &intents,
             }
         }
 
+        /* Bounce, coming in with its cue: a head nothing was to be seen of
+           goes to its first place, and its colour, at once. Part way there
+           its beam would be on nothing, and it stays dark till it is on the
+           light it is passed to. */
+        if (m_script.wantsBounce() && !m_fadingOut && depth() < 1.0f && wasDark(fid, armHead))
+            for (int w = firstWrite; w < writes.size(); ++w)
+                if (!writes.at(w).multiply)
+                    writes[w].snap = true;
         if (mixed)
             mixOver(writes, mixFrom, mix, fxi, headChannels,
                     facts != m_facts.constEnd() ? facts->sharedDimmer : QLCChannel::invalid());

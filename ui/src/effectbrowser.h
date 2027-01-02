@@ -15,6 +15,7 @@
 #include <QSharedPointer>
 #include <QElapsedTimer>
 #include <QWidget>
+#include <QLineF>
 #include <QPointF>
 #include <QSet>
 #include <QVector>
@@ -146,11 +147,13 @@ public:
     /** What a row's preview shows: what the effect does, now. */
     struct Preview
     {
-        enum Kind { Lights, Position, Gobo, Beam, Matrix };
+        enum Kind { Lights, Position, Gobo, Beam, Matrix, Passes };
         Kind kind = Lights;
         QVector<QColor> lights;     ///< Lights: the strip of 16; Matrix: the box, row by row
         int cols = 0, rows = 0;     ///< Matrix: the box's size
-        QVector<QPointF> spots;     ///< Position: where each head points, 0..1 (pan, tilt)
+        QVector<QPointF> spots;     ///< Position: where each head points, 0..1 (pan, tilt);
+                                    ///< Passes: where each light is, 0..1
+        QVector<QPair<QLineF, double> > passes;     ///< Passes: the beams that are up, and how much
         QVector<double> beams;      ///< Beam: each head's beam size 0..1; Gobo: the slot
     };
     /** A preview for @p scriptPath, now (and its trail, for a position one). */

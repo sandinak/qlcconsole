@@ -405,6 +405,7 @@ private slots:
     void aFireSpreadShowsItsColoursAndWhereItStarts();
     void aRingStartsWhereTheFollowSpotIs();
     void aCatchSaysWhoItCatchesAndWhatItRunsOn();
+    void aBounceSaysWhichLightsItGoesRound();
     void anEffectRowEditUndoesAsOneStep();
     void effectRowLiveShots();
     void aColourChaseShowsItsColoursAndACueEffectItsLayers();

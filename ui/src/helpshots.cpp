@@ -97,7 +97,9 @@
 #include "stagebeams.h"
 #include "righeads.h"
 #include "stagetarget.h"
+#include "qlcfixturemode.h"
 #include "qlcpalette.h"
+#include "qlcphysical.h"
 #include "fixture.h"
 #include "scene.h"
 #include "monitorlayerspanel.h"
@@ -1814,6 +1816,115 @@ QList<HelpShots::Shot> HelpShots::shots()
             mon->m_overviewDlg->close();
         if (mon != NULL)
             mon->m_props->removeStageTarget(*catchMark);
+        doc->resetModified();
+    } };
+
+    /* Bounce: the movers (washes, in this show) with a narrow lens, every
+       other one taken down to the floor in front of the truss, and one of
+       them with its beam on another. All put back. */
+    auto bounceLens = std::make_shared<QLCPhysical>();
+    auto bounceShow = std::make_shared<QPair<quint32, QList<quint32>>>(Function::invalidId(), QList<quint32>());
+    auto bounceRig = std::make_shared<QHash<quint32, QPair<FixtureRigProps, QVector3D>>>();
+    list << Shot{ QStringLiteral("effects-bounce"), [=]() {
+        window();
+        Frame f;
+        Monitor *mon = studio(MonitorGraphicsView::PovTop);
+        QList<quint32> movers;
+        for (const Fixture *fx : doc->fixtures())
+            if (fx->name().startsWith(QLatin1String("Mover")))
+                movers << fx->id();
+        QLCFixtureMode *mode = movers.size() < 4 ? NULL : doc->fixture(movers.first())->fixtureMode();
+        if (mon == NULL || mode == NULL)
+            return f;
+        *bounceLens = mode->physical();
+        QLCPhysical narrow = mode->physical();
+        narrow.setLensDegreesMin(4);
+        narrow.setLensDegreesMax(4);
+        mode->setPhysical(narrow);
+        for (int i = 1; i < movers.size(); i += 2)
+        {
+            const quint32 id = movers.at(i);
+            const QVector3D was = mon->m_props->fixturePosition(id, 0, 0);
+            bounceRig->insert(id, qMakePair(mon->m_props->fixtureRigProps(id), was));
+            FixtureRigProps standing;
+            standing.mountingType = Truss::FloorMounted;
+            mon->m_props->setFixtureRigProps(id, standing);
+            mon->m_props->setFixturePosition(id, 0, 0, QVector3D(was.x(), i % 4 == 1 ? 6600 : 5600, 0.0f));
+        }
+        auto look = [&](QLCPalette::PaletteType type, const QVariant &value) {
+            QLCPalette *p = new QLCPalette(type, doc);
+            p->setName(QStringLiteral("HelpShot %1").arg(bounceShow->second.size()));
+            if (type == QLCPalette::Effect)
+                p->setScriptPath(doc->effectScriptRunner()->cache()->scriptPath(value.toString()));
+            else
+                p->setValue(value);
+            doc->addPalette(p);
+            bounceShow->second << p->id();
+            return p;
+        };
+        QLCPalette *bounce = look(QLCPalette::Effect, QStringLiteral("Bounce"));
+        bounce->setEffectParamValue(QStringLiteral("timing"), 1.0);
+        bounce->setEffectParamValue(QStringLiteral("speed"), 0.5);
+        Scene *s = new Scene(doc);
+        s->setName(QStringLiteral("Bounce"));
+        for (quint32 id : std::as_const(movers))
+            s->addFixture(id);
+        s->addPalette(look(QLCPalette::Dimmer, 255)->id());
+        s->addPalette(look(QLCPalette::Color, QStringLiteral("#ffa040"))->id());
+        s->addPalette(bounce->id());
+        doc->addFunction(s);
+        bounceShow->first = s->id();
+        s->start(doc->masterTimer(), FunctionParent::master());
+        mon->showStageOverview();
+        if (mon->m_overviewDlg == NULL)
+            return f;
+        if (QCheckBox *gpu = mon->m_overviewDlg->findChild<QCheckBox *>(QStringLiteral("rigGpu")))
+            gpu->setChecked(false);
+        mon->m_overviewDlg->setFloating(true);
+        mon->m_overviewDlg->resize(1100, 760);
+        // One that goes from the truss to the floor, or up to it, held a moment.
+        StageBeams eye(doc);
+        QElapsedTimer played, up;
+        for (played.start(); played.elapsed() < 20000; )
+        {
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+            eye.begin(played.elapsed());
+            int lit = 0;
+            bool steep = false;
+            for (quint32 id : std::as_const(movers))
+                for (const StageBeams::Beam &b : eye.beamsOf(id))
+                    if (b.level > 0.02f)
+                    {
+                        ++lit;
+                        steep = std::fabs(b.dir.z()) > 0.4f && std::fabs(b.dir.x()) > 0.4f && b.level > 0.9f;
+                    }
+            if (lit != 1 || !steep || played.elapsed() < 4000)
+                up.invalidate();
+            else if (!up.isValid())
+                up.start();
+            else if (up.elapsed() > 700)
+                break;
+        }
+        f.grab = mon->m_overviewDlg;
+        return f;
+    }, [=]() {
+        if (Function *fn = doc->function(bounceShow->first))
+        {
+            fn->stopAndWait();
+            doc->deleteFunction(fn->id());
+        }
+        for (quint32 id : std::as_const(bounceShow->second))
+            doc->deletePalette(id);
+        Monitor *mon = Monitor::instance();
+        if (mon != NULL && mon->m_overviewDlg != NULL)
+            mon->m_overviewDlg->close();
+        if (mon != NULL)
+            for (auto it = bounceRig->constBegin(); it != bounceRig->constEnd(); ++it)
+            {
+                doc->fixture(it.key())->fixtureMode()->setPhysical(*bounceLens);
+                mon->m_props->setFixtureRigProps(it.key(), it.value().first);
+                mon->m_props->setFixturePosition(it.key(), 0, 0, it.value().second);
+            }
         doc->resetModified();
     } };
 
