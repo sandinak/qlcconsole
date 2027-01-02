@@ -11,8 +11,8 @@ most in the look's own colours. qlcconsole comes with more than 70, and 160 more
 from WLED that your other lights can play along with a WLED. Here are a few.
 
 Press **Try it** on any of them to play with it here. That's the app's own effect
-running on a drawing in your browser. The follow spot there is a drawing too,
-with a stick to push.
+running on a drawing in your browser. The follow spot
+is the exception: that one is only a drawing, with a stick to push.
 
 Every clip was recorded in the app. The stage clips are its
 [Rig Overview](/features/rig-overview/), and the pixel clips are its effect
