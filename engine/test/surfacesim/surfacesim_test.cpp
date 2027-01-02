@@ -6376,7 +6376,8 @@ void SurfaceSim_Test::theXTouchMixesALayersColourOnItsFaders()
     QVERIFY2(lower.value(0) == QLatin1String("100%") && lower.value(1) == QLatin1String("0%")
                  && lower.value(2) == QLatin1String("0%"),
              qPrintable(lower.join(QLatin1Char('|'))));
-    QVERIFY2(bt->chipText(u).contains(QStringLiteral("colour")), qPrintable(bt->chipText(u)));
+    // The chip names the layer (it read "Show Tree ·  · colour", 2027-01-02).
+    QVERIFY2(bt->chipText(u).contains(g->name() + QStringLiteral(" · colour")), qPrintable(bt->chipText(u)));
     QCOMPARE(xt.lamp(down), 0);
     // Blue up from 0 (picked up at the bottom) to half: pending, green.
     QVERIFY(xt.set(QStringLiteral("#8705"), 0));

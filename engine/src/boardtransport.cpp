@@ -641,7 +641,7 @@ QString BoardTransport::modeText(quint32 universe) const
             const quint32 fid = pickedLight(universe);
             return tr("%1 · %2 · colour").arg(tr("Show Tree"),
                                              fid != 0xFFFFFFFF && m_doc->fixture(fid) != nullptr
-                                                 ? m_doc->fixture(fid)->name() : layerName(openLayer(universe)));
+                                                 ? m_doc->fixture(fid)->name() : openLayerName(universe));
         }
         if (level(universe) == Level::Layer)
         {
