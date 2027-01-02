@@ -26,6 +26,13 @@ preview on a bigger grid.
 .fx-grid .fx-more{margin:.6em 0 0}
 .fx-grid .fx-more a{color:#ff9f2e}
 @media(min-width:1100px){.fx-wide figure{flex-direction:row;align-items:center}.fx-wide video{width:64%;flex:none}.fx-wide figcaption{padding:1.2em 1.6em}}
+.fx-play{margin:1.2em 0 2em;border-radius:10px;overflow:hidden;background:#16181c}
+@media(min-width:1100px){.fx-play{width:1040px;margin-left:calc(50% - 520px)!important;max-width:none!important}}
+.fx-play button{display:block;position:relative;width:100%;padding:0;border:0;background:#16181c;cursor:pointer}
+.fx-play img{display:block;width:100%;height:auto;min-height:220px;object-fit:cover}
+.fx-play span{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);padding:.7em 1.3em;border-radius:8px;background:#ff9f2e;color:#16181c;font-size:1.1rem;font-weight:700;white-space:nowrap}
+.fx-play button:focus-visible{outline:3px solid #ff9f2e;outline-offset:-3px}
+.fx-play iframe{display:block;width:100%;height:600px;border:0}
 </style>
 
 ## It starts somewhere
@@ -91,6 +98,9 @@ The Matrix effects treat a group of pixels as one picture, however many lights i
 | **Show a picture** | Matrix Image plays a picture or a GIF across your pixels. |
 | **Write your own** | Each effect is a short script. The [script reference](/guide/effects/script-api/) has the details. |
 
+Every effect and setting is in the user guide:
+[Effects](../../../docs/features/effects.md).
+
 ## Coming in 0.7
 
 These are in the next release and aren't in the download yet.
@@ -101,8 +111,23 @@ These are in the next release and aren't in the download yet.
 | **Ring** | Rings of light go out from a target, each from where it is at that moment. **Stomp** and **Heartbeat** are made from it. |
 | **Mirror Ball** | Spots of light sweep across the set, as they would from a real mirror ball turning. |
 
-Every effect and setting is in the user guide:
-[Effects](../../../docs/features/effects.md).
+Catch is easier to play with than to read about. This is a drawing in your browser, not the app. The settings have the names they have in the app.
+
+<figure class="fx-play" id="play-catch"><button type="button" data-play="../assets/play-catch-1.html"><img src="../assets/play-catch-1.jpg" width="1040" height="560" loading="lazy" alt="A drawn stage: four pink beams cross two rows of pars, and the pars they have crossed are lit"><span>&#9654; Play with Catch</span></button></figure>
+
+## What we're working on
+
+These aren't in 0.7 or in the download, and they may still change. Play with them in the drawing below. It isn't the app.
+
+| Idea | What it does |
+|---|---|
+| **Throw** | A ball of light flies from a performer to a target, and the lights it passes come up. |
+| **Bounce** | One beam goes from light to light on the beat. |
+| **Shadow** | Say how tall a performer's shadow should be, and it gives the mark to stand on. |
+| **Rewind** | The last few seconds of light run backwards, freeze, stutter or echo. |
+| **Voices** | Whoever is singing is lit. |
+
+<figure class="fx-play" id="play-next"><button type="button" data-play="../assets/play-next-1.html"><img src="../assets/play-next-1.jpg" width="1040" height="560" loading="lazy" alt="A drawn stage: four orange beams meet on a ball of light in the air, and the pars near it glow"><span>&#9654; Play with all five</span></button></figure>
 
 <script>(function(){
 var v=[].slice.call(document.querySelectorAll("video.fx")),c=navigator.connection;
@@ -110,4 +135,8 @@ var still=(window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").mat
 if(still){v.forEach(function(x){x.controls=true});return}
 var o=new IntersectionObserver(function(es){es.forEach(function(e){
 if(e.isIntersecting){var p=e.target.play();if(p)p.catch(function(x){if(x.name=="NotAllowedError")e.target.controls=true})}else e.target.pause()})},{threshold:.35});
-v.forEach(function(x){o.observe(x)})})();</script>
+v.forEach(function(x){o.observe(x)})})();
+(function(){var f=[];
+document.querySelectorAll(".fx-play button").forEach(function(b){b.onclick=function(){
+var i=document.createElement("iframe");i.title=b.textContent.slice(2);i.src=b.dataset.play;f.push(i);b.replaceWith(i);i.focus()}});
+addEventListener("message",function(e){f.forEach(function(i){if(e.source==i.contentWindow&&e.data.qcPlay)i.style.height=e.data.qcPlay+"px"})})})();</script>

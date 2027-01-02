@@ -54,6 +54,7 @@ README_ANCHORS = {
     "support": "/support/", "built-on-qlc": "/about/",
 }
 images = []
+PLAY = []     # pages opened in a frame (data-play), not in the media library
 link_errors = []
 
 # The user guide (/guide/): which help section is on which page. The build
@@ -250,6 +251,15 @@ def rewrite(html, src_file):
     # A clip in a page: its poster and its file are uploaded like pictures.
     html = re.sub(r'(<video[^>]*?poster=")([^"]+)(")', img, html)
     html = re.sub(r'(<source[^>]*?src=")([^"]+)(")', img, html)
+    # A small page of its own that a button opens in a frame (the playable
+    # drawings on the Effects page): copied as it is, load.py serves it.
+    def play(m):
+        rp = posixpath.normpath(posixpath.join(base, m.group(2)))
+        if rp not in PLAY:
+            PLAY.append(rp)
+        return m.group(1) + "{{FILE:" + rp + "}}" + m.group(3)
+
+    html = re.sub(r'(<button[^>]*?data-play=")([^"]+)(")', play, html)
     return re.sub(r'(<a[^>]*?href=")([^"]+)(")', lambda m: m.group(1) + resolve(m.group(2)) + m.group(3), html)
 
 
@@ -1413,7 +1423,7 @@ _bad += [f"{t}: the search title of {', '.join(sl)}" for t, sl in _seen.items() 
 if _bad:
     raise SystemExit("tools/site/search.txt:\n  " + "\n  ".join(_bad))
 
-missing_imgs = [i for i in images if not os.path.exists(os.path.join(REPO, i))]
+missing_imgs = [i for i in images + PLAY if not os.path.exists(os.path.join(REPO, i))]
 if missing_imgs:
     raise SystemExit("missing pictures: " + ", ".join(missing_imgs))
 if link_errors:
@@ -1434,6 +1444,9 @@ for rp in images:
         im = im.resize((WEB_W, round(im.height * WEB_W / im.width)), Image.LANCZOS)
     im = im.convert("RGBA").quantize(256, method=Image.Quantize.FASTOCTREE)
     im.save(dst, optimize=True)
+for rp in PLAY:
+    os.makedirs(os.path.dirname(os.path.join(OUT, "img", rp)), exist_ok=True)
+    shutil.copyfile(os.path.join(REPO, rp), os.path.join(OUT, "img", rp))
 
 # Links to a feature go to its area's page (see FEATURE_URL).
 def _feature_links(html):
@@ -1576,7 +1589,7 @@ if _menu:
 
 os.makedirs(OUT, exist_ok=True)
 with open(os.path.join(OUT, "site.json"), "w") as f:
-    json.dump({"images": images, "logo": LOGO, "pages": pages, "posts": posts}, f, indent=1)
+    json.dump({"images": images, "files": PLAY, "logo": LOGO, "pages": pages, "posts": posts}, f, indent=1)
 for p in pages:
     with open(os.path.join(OUT, p.get("key", p["slug"]).replace("/", "__") + ".html"), "w") as f:
         f.write(p["content"])

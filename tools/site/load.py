@@ -422,7 +422,27 @@ try:
         att[rp] = {"id": int(aid), "url": urls[0], "large": urls[1] or urls[0]}
     print(len(att), "pictures")
 
+    # Pages a button opens in a frame: plain files next to the pictures (the
+    # media library takes no HTML), named by what is in them so a browser
+    # never shows an old copy.
+    play_dir = os.path.join(SITE, "wp-content", "uploads", "qlcconsole-play")
+    os.makedirs(play_dir, exist_ok=True)
+    shutil.chown(play_dir, WEBUSER)
+    os.chmod(play_dir, 0o755)
+    play = {}
+    for rp in site.get("files", []):
+        with open(os.path.join(D, "img", rp), "rb") as f:
+            sha = hashlib.sha1(f.read()).hexdigest()
+        base, ext = os.path.splitext(os.path.basename(rp))
+        play[rp] = f"{base}-{sha[:8]}{ext}"
+        dst = os.path.join(play_dir, play[rp])
+        shutil.copyfile(os.path.join(D, "img", rp), dst)
+        shutil.chown(dst, WEBUSER)
+        os.chmod(dst, 0o644)
+    print(len(play), "playable pages")
+
     def fill(html):
+        html = re.sub(r"\{\{FILE:([^}]+)\}\}", lambda m: "/wp-content/uploads/qlcconsole-play/" + play[m.group(1)], html)
         return re.sub(r"\{\{IMG:([^}]+)\}\}", lambda m: att[m.group(1)]["url"], html)
 
     def gallery_blocks(groups):
