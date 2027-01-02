@@ -52,7 +52,8 @@ Press **Try it** on any of these. The list in each one has **all 160**.
 </div>
 
 The clips are drawings of qlcconsole's version, on both the strip and the bars. Each was written
-from what WLED's effect does, not from its code.
+from what WLED's effect does, not from its code. Here, fast
+flashing is held to three flashes a second.
 
 ## In the app
 

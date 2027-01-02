@@ -6,8 +6,10 @@
     effect.fixtureTypes = ["dimmer"];
 
     effect.parameters = [
-        { name: "speed", description: "Speed", min: 0.1, max: 1, defaultValue: 0.4 },
-        { name: "depth", description: "Depth", min: 0, max: 1, defaultValue: 0.9 }
+        { name: "speed", description: "Speed",
+          min: 0.1, max: 1, defaultValue: 0.4 },
+        { name: "depth", description: "Depth",
+          min: 0, max: 1, defaultValue: 0.9 }
     ];
 
     effect.tick = function(fixtures, inputs, palettes, params) {

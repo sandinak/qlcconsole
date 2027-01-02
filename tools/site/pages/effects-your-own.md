@@ -41,7 +41,8 @@ No code needed. If you do like code, an effect is one short script.
 
 ## Shape one and keep it
 
-1. In **Build ▸ Effects**, press **+ New**. The effect designer opens.
+1. Open the effect designer: **+ Palette ▸ Effect** in the Show Tree's Library, or
+   **+ New** in **Build ▸ Effects** (the Everything [view](../../../docs/features/getting-started.md#views)). On a cue's layer, it's **+ Effect ▾ ▸ Effect Palette…** in the Workbench.
 2. Pick an effect and the lights to **Try on**. It plays at once, on the rig or in the
    [Rig Overview](/features/rig-overview/).
 3. Move its settings until you like it. Nothing in the show changes yet.
@@ -49,19 +50,17 @@ No code needed. If you do like code, an effect is one short script.
 
 | Keep it | Where you find it again |
 |---|---|
-| **Keep on This Layer** | On that one layer of that cue. |
+| **Keep on This Layer** | On that one layer of that cue. It's there when you started from a cue's layer. |
 | **Save in This Show…** | In this show, for any cue. |
 | **Save to My Effects…** | In every show on this computer, marked **mine**. This one is in the Look Editor. |
 
 Yours then sit in the same list as the built-in ones, with a live preview. Each
 says what it was based on and how many settings differ.
 
-![The effect browser, with a live preview for each effect](../../../docs/images/programming-tab-effect-browser.png)
-
 ## Write one
 
 A script gets its lights and the time, and gives back what each light should do. This is a
-whole one. Move the sliders, or swap the line that makes the movement.
+whole one. Move the sliders, or swap the script.
 
 <figure class="fx-play" id="play-own"><button type="button" data-play="../assets/play-own-1.html"><img src="../assets/play-own-1.jpg" width="1040" height="560" loading="lazy" alt="A row of twelve lights, and the short script that makes them swell"><span>&#9654; Change a script</span></button></figure>
 

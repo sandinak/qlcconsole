@@ -47,7 +47,7 @@ qlcconsole they come from four places, and one look can mix them.
 </div>
 
 Every one of those pages has effects to **try in your browser**. The user guide
-has all of them, with their settings: [Effects](../../../docs/features/effects.md).
+has the built-in ones with every setting, and how to use all four kinds: [Effects](../../../docs/features/effects.md).
 
 ## Coming in 0.7
 

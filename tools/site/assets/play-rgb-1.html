@@ -178,6 +178,10 @@ const sws=(i,on,none)=>(none?`<button class="bt" style="flex:1 1 100%;min-height
 const size=()=>{const R=ov.getBoundingClientRect(),d=Math.min(2,devicePixelRatio||1),w=Math.round(R.width*d),h=Math.round(R.height*d);if(ov.width!=w||ov.height!=h){ov.width=w;ov.height=h}cx.clearRect(0,0,w,h);return[w,h,d]};
 const led=(x,y,r,c)=>{const a=c>>16&255,b=c>>8&255,g=c&255,m=Math.max(a,b,g);cx.fillStyle='#22252c';cx.beginPath();cx.arc(x,y,r,0,TAU);cx.fill();if(m<4)return;
  const k=255/m,al=Math.pow(m/255,.6),f=`${a*k|0},${b*k|0},${g*k|0}`;cx.fillStyle=`rgba(${f},${al*.22})`;cx.beginPath();cx.arc(x,y,r*1.9,0,TAU);cx.fill();cx.fillStyle=`rgba(${f},${al})`;cx.beginPath();cx.arc(x,y,r,0,TAU);cx.fill()};
+// No light here flashes more than three times in a second once a fifth of them would: the rest of its flashes stay dark.
+const calm=n=>({hi:new Uint8Array(n),ref:new Float32Array(n),at:new Float64Array(n*3).fill(-9),out:Array(n).fill(0)});
+const hold=(s,v,now)=>{const n=s.out.length;let full=0;for(let i=0;i<n;i++)if(s.at[i*3]>now-1)full++;const lim=full>n*.2;
+ for(let i=0;i<n;i++){const c=v[i]||0,l=Math.max(c>>16&255,c>>8&255,c&255)/255;if(s.hi[i]){if(l<s.ref[i]-.25){s.hi[i]=0;s.ref[i]=l}else s.ref[i]=Math.max(s.ref[i],l)}else if(l>s.ref[i]+.25){if(lim&&s.at[i*3]>now-1)continue;s.at[i*3]=s.at[i*3+1];s.at[i*3+1]=s.at[i*3+2];s.at[i*3+2]=now;s.hi[i]=1;s.ref[i]=l}else s.ref[i]=Math.min(s.ref[i],l);s.out[i]=c}return s.out};
 let playing=true,last=0,seen=true;
 const start=()=>{const loop=n=>{if(!playing)return;if(!seen){last=0;setTimeout(()=>requestAnimationFrame(loop),200);return}step(last?Math.min(.05,(n-last)/1000):.016);last=n;show();requestAnimationFrame(loop)};
  $('play').onclick=()=>{playing=!playing;$('play').textContent=playing?'Pause':'Play';if(playing){last=0;requestAnimationFrame(loop)}};
@@ -191,16 +195,16 @@ window.qcStep=(dt,n=1)=>{for(let i=0;i<n;i++)step(dt);show()};
 // colour fading to the second over the steps (scripts of version 3 take the colours themselves).
 const W=32,H=16,IDS=Object.keys(SC);
 const SET={plasma:{presetIndex:'Ocean'},marquee:{marquee:'Forward'}};
-let id,al,cols,dur=100,acc=0,stepN=0,map=[];
+let id,al,cols,dur=100,acc=0,stepN=0,map=[],now=0,keep=calm(W*H);
 const props=()=>(al.properties||[]).map(p=>Object.fromEntries(p.split('|').map(x=>{const i=x.indexOf(':');return[x.slice(0,i).trim(),x.slice(i+1).trim()]})));
 const count=()=>Math.max(1,Math.round(al.rgbMapStepCount(W,H))||1);
 const give=()=>{if(al.apiVersion>=3)al.rgbMapSetColors(cols.filter(Boolean).map(n=>COL[n]))};
 const render=()=>{const n=count(),a=COL[cols[0]],b=cols[1]&&al.acceptColors!=1?COL[cols[1]]:a;stepN=(stepN%n+n)%n;
  let c=a;if(al.apiVersion<3&&n>1)c=[16,8,0].reduce((s,k)=>s|Math.round((a>>k&255)+((b>>k&255)-(a>>k&255))*stepN/(n-1))<<k,0);
- map=al.rgbMap(W,H,c,stepN)};
-const step=dt=>{acc+=dt*1000;let k=0;while(acc>=dur&&k++<4){acc-=dur;stepN++;render()}if(k>4)acc=0};
+ const m=al.rgbMap(W,H,c,stepN);map=hold(keep,Array.from({length:W*H},(x,i)=>(m[i/W|0]&&m[i/W|0][i%W]||0)&0xffffff),now)};
+const step=dt=>{now+=dt;acc+=dt*1000;let k=0;while(acc>=dur&&k++<4){acc-=dur;stepN++;render()}if(k>4)acc=0};
 const show=()=>{const [w,h,d]=size();if(!w)return;const u=Math.min(w*.95/W,(h-(window.CLIP?20:w<700*d?70:84)*d)/H),x0=(w-u*W)/2,y0=(h-u*H)/2+(window.CLIP?0:24*d);cx.fillStyle='#15171c';cx.fillRect(x0-u*.3,y0-u*.3,u*(W+.6),u*(H+.6));
- for(let y=0;y<H;y++)for(let x=0;x<W;x++)led(x0+(x+.5)*u,y0+(y+.5)*u,u*.37,(map[y]&&map[y][x]||0)&0xffffff)};
+ for(let y=0;y<H;y++)for(let x=0;x<W;x++)led(x0+(x+.5)*u,y0+(y+.5)*u,u*.37,map[y*W+x])};
 const many=()=>al.acceptColors==null?2:al.acceptColors;
 const panel=()=>{let h='';const n=many();for(let i=0;i<Math.min(n,al.apiVersion>=3?n:2);i++)h+=line(n>1?'Colour '+(i+1):'Colour',sws(i,cols[i],i?'None':''));
  h+=line('Step time',`<input type="range" id="c_dur" data-d min="40" max="500" step="10" value="${dur}"><output id="o_dur">${dur} ms</output>`,'c_dur');
@@ -208,7 +212,7 @@ const panel=()=>{let h='';const n=many();for(let i=0;i<Math.min(n,al.apiVersion>
  $('ctl').innerHTML=h;$('nm').textContent=al.name;$('sub').textContent='Written for QLC+ by '+(al.author||'').replace(/\+/g,' and ').replace(/, /g,' and ')+'.';$('pick').value=id;ov.setAttribute('aria-label','A drawn wall of 32 by 16 pixels playing '+al.name);
  $('say').textContent='QLC+\'s own script, playing on a drawn wall of 32 by 16 pixels.'};
 const pick=k=>{id=SC[k]?k:'waves';al=SC[id]();cols=['cyan',id=='balls'||id=='plasma'||id=='alternate'?'pink':'','','',''];if(al.apiVersion>=3)cols=['cyan','pink','amber','',''];dur=({plasma:60,strobe:500,alternate:500,evenodd:500,blinder:400,randomsingle:200,randomrow:250,randomcolumn:250,opposite:150,marquee:120})[id]||90;
- for(const p of props())if(SET[id]&&SET[id][p.name])al[p.write](SET[id][p.name]);give();stepN=0;acc=0;for(let i=0;i<12;i++){stepN=i;render()}panel();show()};
+ for(const p of props())if(SET[id]&&SET[id][p.name])al[p.write](SET[id][p.name]);give();keep=calm(W*H);stepN=0;acc=0;for(let i=0;i<12;i++){stepN=i;render()}panel();show()};
 $('pick').innerHTML=IDS.map(k=>[SC[k]().name,k]).sort((a,b)=>a[0].localeCompare(b[0])).map(([n,k])=>`<option value="${k}">${esc(n)}</option>`).join('');
 const go=d=>{const o=[...$('pick').options],i=o.findIndex(x=>x.value==id);pick(o[(i+d+o.length)%o.length].value)};
 $('pick').onchange=e=>pick(e.target.value);$('next').onclick=()=>go(1);$('prev').onclick=()=>go(-1);

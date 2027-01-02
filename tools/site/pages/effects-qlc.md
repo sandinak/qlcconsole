@@ -52,13 +52,14 @@ settings their authors gave them.
 <figure id="verticalfall"><video class="fx" width="640" height="400" muted loop playsinline preload="none" poster="../assets/fx-rgb-verticalfall-1.jpg" aria-label="Vertical fall playing"><source src="../assets/fx-rgb-verticalfall-1.mp4" type="video/mp4"></video><button type="button" class="fx-try" data-play="../assets/play-rgb-1.html" data-fx="verticalfall" aria-label="Try Vertical fall">&#9654; Try it</button><figcaption><h3>Vertical fall</h3><p>Streaks fall down the grid. By Massimo Callegari.</p></figcaption></figure>
 </div>
 
-The clips are drawn by the scripts themselves, on a wall of 32 by 16 pixels.
+The clips are drawn by the scripts themselves, on a wall of 32 by 16 pixels. In
+the demos, fast flashing is held to three flashes a second.
 
 ## In the app
 
 | You want to | So |
 |---|---|
-| **Play one** | In **Build ▸ Effects**, **+ New ▾ ▸ RGB Matrix** makes one. Pick the group, the pattern and the colours. |
+| **Play one** | **+ New ▾ ▸ RGB Matrix** in **Build ▸ Effects** (the Everything [view](../../../docs/features/getting-started.md#views)) makes one. Pick the group, the pattern and the colours. |
 | **Mix it with other effects** | Drag it from Build ▸ Effects onto the layers in the Workbench. |
 | **Keep time with the music** | Let it follow a [speed master](../../../docs/features/effects.md#speed-masters), as the other effects do. |
 | **Show words, a picture or sound** | RGB Matrix has Text, Image and Audio Spectrum too. |
