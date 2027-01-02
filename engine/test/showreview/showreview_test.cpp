@@ -29,6 +29,7 @@
 #include <QRegularExpression>
 
 #include "showreview_test.h"
+#include "../common/resource_paths.h"
 #include "showreviewcli.h"
 #include "audioplugincache.h"
 #include "teachingsettings.h"
@@ -341,7 +342,7 @@ void ShowReview_Test::howToFixCoversEveryCheck()
         f.jump.clear();
         QVERIFY2(ShowReview::fixKind(f) != ReviewFinding::GoThere || ShowReview::hasHowToFix(c.id), qPrintable(c.id));
     }
-    for (const char *safety : { "FIX-21", "FIX-22", "FIX-23", "FIX-24", "CTL-01", "PWR-09", "PWR-10", "PWR-13" })
+    for (const char *safety : { "FIX-21", "FIX-26", "FIX-22", "FIX-23", "FIX-24", "CTL-01", "PWR-09", "PWR-10", "PWR-13" })
     {
         ReviewFinding f;
         f.check = QString::fromLatin1(safety);
@@ -1203,6 +1204,80 @@ void ShowReview_Test::fix20fix21()
     QVERIFY(quiet("FIX-21"));
 }
 
+void ShowReview_Test::aLaserThatMayNotBeHeldOff()
+{
+    const QDir lib(QStringLiteral(INTERNAL_FIXTUREDIR));
+    auto add = [&](const QString &file, const QString &mode, quint32 address) -> Fixture * {
+        QLCFixtureDef *def = new QLCFixtureDef;
+        if (def->loadXML(lib.filePath(file)) != QFile::NoError || def->mode(mode) == nullptr)
+            return nullptr;
+        m_doc->fixtureDefCache()->addFixtureDef(def);
+        Fixture *fx = new Fixture(m_doc);
+        fx->setName(def->model());
+        fx->setFixtureDefinition(def, def->mode(mode));
+        fx->setUniverse(0);
+        fx->setAddress(address);
+        return m_doc->addFixture(fx) ? fx : nullptr;
+    };
+    auto setClass = [&](Fixture *fx, int cls) {
+        FixtureRigProps rp = m_doc->monitorProperties()->fixtureRigProps(fx->id());
+        rp.laserClass = cls;
+        m_doc->monitorProperties()->setFixtureRigProps(fx->id(), rp);
+    };
+    par("Par 1", 0);
+    QVERIFY(quiet("FIX-26"));
+
+    // "Laser off" at 0: only its class is missing.
+    Fixture *cs = add("Laserworld/Laserworld-CS-1000RGB.qxf", "CS-1000RGB", 20);
+    QVERIFY(cs != nullptr);
+    QVERIFY(FixtureRest::laserDarkAtZero(cs));
+    QVERIFY(fires("FIX-26"));
+    QCOMPARE(findings("FIX-26").first().severity, ReviewFinding::Warning);
+    QVERIFY(findings("FIX-26").first().message.contains("no laser class"));
+    QVERIFY(!findings("FIX-26").first().message.contains("beam off"));
+    setClass(cs, 4);
+    QVERIFY(quiet("FIX-26"));
+    setClass(cs, 1);
+    QVERIFY(quiet("FIX-26"));
+
+    // Its maker's manual lists no off value: said with a class too.
+    Fixture *dual = add("Chauvet/Chauvet-Scorpion-Dual.qxf", "10-Channel", 60);
+    QVERIFY(dual != nullptr);
+    QVERIFY(!FixtureRest::laserDarkAtZero(dual));
+    QVERIFY(findings("FIX-26").first().message.contains("no laser class"));
+    QVERIFY(findings("FIX-26").first().message.contains("beam off"));
+    setClass(dual, 3);
+    QCOMPARE(findings("FIX-26").size(), 1);
+    QVERIFY(!findings("FIX-26").first().message.contains("no laser class"));
+    QVERIFY(findings("FIX-26").first().message.contains("beam off"));
+    setClass(dual, 2);
+    QVERIFY(quiet("FIX-26"));
+
+    // The library's: which have no off value the app can see.
+    QStringList none;
+    for (const QString &maker : lib.entryList(QDir::Dirs | QDir::NoDotAndDotDot))
+        for (const QFileInfo &fi : QDir(lib.filePath(maker)).entryInfoList({ "*.qxf" }, QDir::Files))
+        {
+            QLCFixtureDef def;
+            if (def.loadXML(fi.filePath()) != QFile::NoError || def.type() != QLCFixtureDef::Laser)
+                continue;
+            for (QLCFixtureMode *mode : def.modes())
+            {
+                Fixture fx(m_doc);
+                fx.setFixtureDefinition(&def, mode);
+                if (!FixtureRest::laserDarkAtZero(&fx))
+                    none << fi.completeBaseName() + ": " + mode->name();
+                fx.setFixtureDefinition(nullptr, nullptr);
+            }
+        }
+    none.sort();
+    qInfo().noquote() << none.join("\n");
+    for (const char *must : { "Chauvet-Scorpion-Dual: 10-Channel", "Chauvet-Scorpion-Dual-RGB: 10-Channel",
+                              "Laserworld-PRO-730RGB: Normal", "Ghost-Green-30: 4 Channel" })
+        QVERIFY2(none.contains(QLatin1String(must)), must);
+    QVERIFY2(none.size() < 20, qPrintable(none.join(", ")));
+}
+
 void ShowReview_Test::fix22fix23()
 {
     par("Par 1", 0);
@@ -1289,7 +1364,7 @@ void ShowReview_Test::fix22SpotterLists()
     QVERIFY(k->setSpottersOf(jet->id(), { sl }));
     now = got();
     QVERIFY2(now.filter(QStringLiteral("Board operator")).isEmpty(), qPrintable(now.join('\n')));
-    QVERIFY2(now.filter(QRegularExpression(QStringLiteral("^1:CO2 jet held from a spotter's phone, but the show has "
+    QVERIFY2(now.filter(QRegularExpression(QStringLiteral("^2:CO2 jet held from a spotter's phone, but the show has "
                                                           "no PIN.*@hazards$"))).size() == 1,
              qPrintable(now.join('\n')));
     // Both on its list: the key here and the PIN.

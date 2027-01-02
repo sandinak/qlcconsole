@@ -23,6 +23,9 @@
 #include <QLineEdit>
 #include <QToolButton>
 #include <QLabel>
+#include <QPlainTextEdit>
+#include <QPushButton>
+#include <QTemporaryDir>
 
 #include "../../../engine/test/common/stdprelude.h"
 #define private public
@@ -34,6 +37,7 @@
 #include "effectscript.h"
 #include "effectorigin.h"
 #include "effectfit.h"
+#include "effectscripteditor.h"
 #include "qlcfixturedef.h"
 #include "qlcfixturemode.h"
 #include "qlccapability.h"
@@ -556,6 +560,39 @@ void EffectFit_Test::shots()
                 ed.closeEffectPicker(true);
             }
     }
+}
+
+void EffectFit_Test::aFileTooBigForAScriptIsLeftAlone()
+{
+    QTemporaryDir dir;
+    const QByteArray script = "(function() { return { tick: function() { return [{ gobo: 1 }]; } }; })()\n";
+    const auto write = [&dir](const QString &name, const QByteArray &text) {
+        QFile f(dir.filePath(name));
+        return f.open(QIODevice::WriteOnly) && f.write(text) == text.size();
+    };
+    QVERIFY(write("script.js", script));
+    QVERIFY(write("big.js", script + QByteArray(3 * 1024 * 1024, ' ')));
+
+    QVERIFY(EffectFit::scriptNeed({}, dir.filePath("script.js")).gobo);
+    QVERIFY(!EffectFit::scriptNeed({}, dir.filePath("big.js")).gobo);
+
+    const auto save = [](const EffectScriptEditor &editor) -> QPushButton * {
+        for (QPushButton *b : editor.findChildren<QPushButton *>())
+        {
+            if (b->text() == "Save")
+                return b;
+        }
+        return nullptr;
+    };
+    EffectScriptEditor small(dir.filePath("script.js"), m_doc);
+    QCOMPARE(small.findChild<QPlainTextEdit *>()->toPlainText().toUtf8(), script);
+    QVERIFY(save(small) != nullptr && save(small)->isEnabled());
+
+    EffectScriptEditor big(dir.filePath("big.js"), m_doc);
+    QVERIFY(big.findChild<QPlainTextEdit *>()->toPlainText().isEmpty());
+    QVERIFY(save(big) != nullptr);
+    save(big)->click();
+    QCOMPARE(QFileInfo(dir.filePath("big.js")).size(), qint64(script.size() + 3 * 1024 * 1024));
 }
 
 QTEST_MAIN(EffectFit_Test)

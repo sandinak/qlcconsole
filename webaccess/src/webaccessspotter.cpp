@@ -145,7 +145,7 @@ QJsonArray WebAccessSpotter::cuesOf(quint32 hazard) const
 
 bool WebAccessSpotter::pinRequired() const
 {
-    if (m_doc->operateSettings() != nullptr && m_doc->operateSettings()->hasPin())
+    if (hasPin())
         return true;
     // Phones on and no PIN: a PIN is required that nobody can give.
     const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
@@ -156,8 +156,17 @@ bool WebAccessSpotter::locked(const void *client) const
 {
     if (!pinRequired())
         return false;
-    const bool hasPin = m_doc->operateSettings() != nullptr && m_doc->operateSettings()->hasPin();
-    return !hasPin || !m_unlocked.contains(client);
+    return !hasPin() || !m_unlocked.contains(client);
+}
+
+bool WebAccessSpotter::hasPin() const
+{
+    return m_doc->operateSettings() != nullptr && m_doc->operateSettings()->hasPin();
+}
+
+bool WebAccessSpotter::mayHold(const void *client) const
+{
+    return hasPin() && !locked(client);
 }
 
 bool WebAccessSpotter::pairedNow(const void *client) const
@@ -245,9 +254,9 @@ void WebAccessSpotter::publishPresence()
     for (auto it = m_spotterOf.constBegin(); it != m_spotterOf.constEnd(); ++it)
     {
         const quint32 id = spotterOf(it.key());
-        /* A page that has not given the show's PIN cannot hold anything yet:
-           it is no phone here (NO PHONE, not SAFE). */
-        if (id != kNoSpotter && !locked(it.key()) && now - m_heard.value(it.key(), 0) <= qint64(PresenceMs))
+        /* A page that has not given the show's PIN, or of a show with none,
+           cannot hold anything yet: it is no phone here (NO PHONE, not SAFE). */
+        if (id != kNoSpotter && mayHold(it.key()) && now - m_heard.value(it.key(), 0) <= qint64(PresenceMs))
             here.insert(id);
         /* Who may KILL from the network thread, by connection id: what
            kill() itself asks (mayKill(): paired by its QR, or the PIN given
@@ -529,7 +538,7 @@ WebAccessSpotter::Result WebAccessSpotter::hold(const void *client, bool down)
         poll();
         return Done;
     }
-    if (locked(client))
+    if (!mayHold(client))
         return NeedPin;
     if (m_mustLift.contains(client))
         return NeedsRelease;
@@ -564,7 +573,7 @@ WebAccessSpotter::Result WebAccessSpotter::arm(const void *client, bool on)
         poll();
         return Done;
     }
-    if (locked(client))
+    if (!mayHold(client))
         return NeedPin;
     // An arm is a permission like a hold: a page that must lift first arms nothing.
     if (m_mustLift.contains(client))
@@ -660,14 +669,13 @@ QByteArray WebAccessSpotter::stateJson(const void *client) const
     o[QStringLiteral("mode")] = m_doc->mode() == Doc::Operate ? QStringLiteral("LIVE") : QStringLiteral("DESIGN");
     o[QStringLiteral("beat")] = OutputRuleKeeper::kSpotterBeatMs;
     o[QStringLiteral("lease")] = OutputRuleKeeper::kSpotterLeaseMs;
-    o[QStringLiteral("pin")] = locked(client);
+    o[QStringLiteral("pin")] = !mayHold(client);
     // Board Q443 A: KILL works now (a paired phone before its PIN too).
     o[QStringLiteral("kill")] = mayKill(client);
     const bool phones = k != nullptr && k->spotterPhones();
-    const bool hasPin = m_doc->operateSettings() != nullptr && m_doc->operateSettings()->hasPin();
     o[QStringLiteral("phones")] = phones;
-    // The show's phones are on and the console has no PIN: nobody can hold.
-    o[QStringLiteral("nopin")] = phones && !hasPin;
+    // The console has no PIN: no phone can hold or arm (KILL as "kill" says).
+    o[QStringLiteral("nopin")] = !hasPin();
     o[QStringLiteral("paired")] = m_pairOf.contains(client) && id != kNoSpotter;
     /* The names are for picking: not offered to a paired phone, nor at all
        while the show's phones are on (only a QR pairs). */

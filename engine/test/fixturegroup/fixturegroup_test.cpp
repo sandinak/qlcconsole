@@ -26,7 +26,9 @@
 #include "qlcfixturehead.h"
 #include "qlcfixturemode.h"
 #include "qlcfixturedef.h"
+#include "programmercontroller.h"
 #include "fixturegroup.h"
+#include "fixture.h"
 #include "qlcfile.h"
 #include "doc.h"
 
@@ -920,6 +922,94 @@ void FixtureGroup_Test::subGroupTagsCoverGroupZero()
     grp.setHeadSubGroup(QLCPoint(0, 0), FixtureGroup::subGroupTagFor(0));
     QCOMPARE(grp.headSubGroup(QLCPoint(0, 0)), FixtureGroup::subGroupTagFor(0));
     QCOMPARE(grp.headSubGroup(QLCPoint(1, 0)), quint32(0));
+}
+
+/** Three groups of one light each in @p doc (0, 1, 2), then an empty one. */
+static QList<FixtureGroup *> threeGroupsAndOneMore(Doc *doc, QList<quint32> *fixtures)
+{
+    for (int i = 0; i < 4; ++i)
+    {
+        Fixture *fxi = new Fixture(doc);
+        fxi->setName(QStringLiteral("L%1").arg(i));
+        fxi->setAddress(quint32(i));
+        fxi->setChannels(1);
+        doc->addFixture(fxi);
+        *fixtures << fxi->id();
+    }
+    QList<FixtureGroup *> g;
+    for (int i = 0; i < 4; ++i)
+    {
+        g << new FixtureGroup(doc);
+        g.last()->setSize(QSize(2, 1));
+        if (i < 3)
+            g.last()->assignFixture(fixtures->at(i), QLCPoint(0, 0));
+        doc->addFixtureGroup(g.last());
+    }
+    return g;
+}
+
+/* The tag on a block is its group's ID + 1: read as the bare ID, Rebuild
+   Composite from Members took the next group's lights. */
+/* A light saved left of its group's grid or above it (a damaged file) made an
+   RGB Matrix over the group read outside its picture on the output thread. It
+   stays in the group, in a cell of the grid. */
+void FixtureGroup_Test::aLightOffTheGridTakesAFreeCell()
+{
+    QByteArray xml("<FixtureGroup ID=\"7\"><Name>Bent</Name><Size X=\"2\" Y=\"1\"/>"
+                   "<Head X=\"0\" Y=\"0\" Fixture=\"1\">0</Head>"
+                   "<Head X=\"-3\" Y=\"0\" Fixture=\"2\">0</Head>"
+                   "<Head X=\"1\" Y=\"-2147483648\" Fixture=\"3\" SubGroup=\"5\">0</Head></FixtureGroup>");
+    QXmlStreamReader reader(xml);
+    QVERIFY(reader.readNextStartElement());
+    FixtureGroup grp(m_doc);
+    QVERIFY(grp.loadXML(reader));
+    QCOMPARE(grp.headList().size(), 3);
+    QVERIFY(grp.head(QLCPoint(0, 0)) == GroupHead(1, 0));
+    QVERIFY(grp.head(QLCPoint(1, 0)) == GroupHead(2, 0));
+    QVERIFY(grp.head(QLCPoint(0, 1)) == GroupHead(3, 0));
+    QCOMPARE(grp.headSubGroup(QLCPoint(0, 1)), quint32(5));
+    QCOMPARE(grp.size(), QSize(2, 2));
+
+    // And no edit puts one there
+    QVERIFY(!grp.assignHead(QLCPoint(-1, 0), GroupHead(4, 0)));
+    QVERIFY(!grp.assignHead(QLCPoint(0, -1), GroupHead(4, 0)));
+    grp.swap(QLCPoint(0, 0), QLCPoint(-1, 0));
+    QCOMPARE(grp.headList().size(), 3);
+    QVERIFY(grp.head(QLCPoint(0, 0)) == GroupHead(1, 0));
+}
+
+void FixtureGroup_Test::rebuildCompositeReadsItsTags()
+{
+    QList<quint32> f;
+    const QList<FixtureGroup *> g = threeGroupsAndOneMore(m_doc, &f);
+    FixtureGroup *made = g[3];
+    made->restoreState(QSize(2, 1),
+                       { { QLCPoint(0, 0), GroupHead(f[0], 0) }, { QLCPoint(1, 0), GroupHead(f[1], 0) } },
+                       { { QLCPoint(0, 0), FixtureGroup::subGroupTagFor(g[0]->id()) },
+                         { QLCPoint(1, 0), FixtureGroup::subGroupTagFor(g[1]->id()) } });
+    QVERIFY(g[0]->assignFixture(f[3], QLCPoint(1, 0)));
+    // Twice: what it writes it reads back.
+    for (int i = 0; i < 2; ++i)
+    {
+        QCOMPARE(m_doc->programmer()->rebuildCompositeGroup(made->id()), 2);
+        QCOMPARE(made->headsMap().values(),
+                 QList<GroupHead>({ GroupHead(f[0], 0), GroupHead(f[3], 0), GroupHead(f[1], 0) }));
+        QCOMPARE(made->headSubGroup(QLCPoint(1, 0)), FixtureGroup::subGroupTagFor(g[0]->id()));
+        QCOMPARE(made->headSubGroup(QLCPoint(2, 0)), FixtureGroup::subGroupTagFor(g[1]->id()));
+    }
+}
+
+/* A show from before the + 1 has the bare IDs. */
+void FixtureGroup_Test::rebuildCompositeReadsAnOlderShowsTags()
+{
+    QList<quint32> f;
+    const QList<FixtureGroup *> g = threeGroupsAndOneMore(m_doc, &f);
+    FixtureGroup *made = g[3];
+    made->restoreState(QSize(1, 1), { { QLCPoint(0, 0), GroupHead(f[2], 0) } },
+                       { { QLCPoint(0, 0), g[2]->id() } });
+    QVERIFY(g[2]->assignFixture(f[3], QLCPoint(1, 0)));
+    QCOMPARE(m_doc->programmer()->rebuildCompositeGroup(made->id()), 1);
+    QCOMPARE(made->fixtureList(), QList<quint32>({ f[2], f[3] }));
 }
 
 QTEST_APPLESS_MAIN(FixtureGroup_Test)

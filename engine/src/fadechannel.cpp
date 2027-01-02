@@ -169,9 +169,14 @@ void FadeChannel::autoDetect(const Doc *doc)
         m_address = fixture->address();
 
         // if the fixture was invalid at the beginning of this method
-        // it means channel was an absolute address, so, fix it
+        // it means channel was an absolute address, so, fix it: its
+        // universe's part too (universeAddress(), not address()), else a
+        // fixture past the first universe got a channel 512 too far -- no
+        // channel of its own (HTP, intensity) and, read back by universe(),
+        // the NEXT universe (show copy walk 12-23: a Refine turn on U3 went
+        // to U4).
         if (fixtureWasInvalid)
-            m_channels[0] -= fixture->address();
+            m_channels[0] -= fixture->universeAddress();
 
         quint32 chIndex = channel();
         m_primaryChannel = mode ? mode->primaryChannel(chIndex) : QLCChannel::invalid();

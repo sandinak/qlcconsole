@@ -114,6 +114,11 @@ void GenericDMXSource::writeDMX(MasterTimer* timer, QList<Universe *> ua)
 
     QMutexLocker locker(&m_mutex);
 
+    // A universe deleted took its fader's output with it: letting go of it
+    // reached past the list, and one brought back never got the levels.
+    while (!m_fadersMap.isEmpty() && m_fadersMap.lastKey() >= quint32(ua.count()))
+        m_fadersMap.remove(m_fadersMap.lastKey());
+
     if (m_outputEnabled && m_changed)
     {
 
@@ -138,6 +143,7 @@ void GenericDMXSource::writeDMX(MasterTimer* timer, QList<Universe *> ua)
             {
                 fader = universe->requestFader();
                 fader->setHoldsShowOnly(m_holdsShowOnly.load());
+                fader->setNotACommand(m_holdsShowOnly.load());  // nor moves a curtain
                 m_fadersMap[universe->id()] = fader;
             }
 

@@ -497,7 +497,7 @@ offscreen; the others were counted from the source (`exec(` sites in
 | Menu | Where | Items before → after | Band order | Problem / change |
 |---|---|---|---|---|
 | Fixture, Fixture Manager | `fixturemanager.cpp` | 19 → 14 | place, kind, Delete last | Definition, Plot Symbol, Return to Inventory, Power and Channel Behaviour now in **Fixture Setup ▸**; Expand/Collapse in **View ▸**; Test Fixture followed the last row |
-| Fixture group, Fixture Manager | same | 18 → 14 | same | Reset dropped for a group (it never applied); **Add to Group** alone is not a one-item Group ▸ |
+| Fixture group, Fixture Manager | same | 18 → 14 | same | Reset dropped for a group (it never applied); **Add to Group** alone is not a one-item Group ▸. With fixtures or several groups, Group ▸ starts with Create Fixture Group from Selection… (2026-12-23) |
 | Fixture group in Build, Plot Layers, Scenes, Library | `contextmenus.cpp` `rig()` | 8–14 | kind block | none |
 | Fixture, Build / Scenes / Library | same | 4–12 | kind block | none |
 | Fixture on the plot and Plot Layers | `monitorgraphicsview.cpp` `buildItemMenu` | 19 → 14 | place, kind | footprint, masking, mounting, height and studio component are **Mounting && Masking ▸** (Show Light Footprint stays top-level; the height row is inside, to fit 14); New Map Layer from Selection… is in Move to Layer ▸. It has no Test Fixture item (Locate is its find-it), so the silent no-op was the Fixture Manager's only |

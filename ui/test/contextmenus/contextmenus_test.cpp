@@ -53,6 +53,9 @@
 #include "workbench.h"
 #include "monitorgraphicsview.h"
 #include "creategroupsdialog.h"
+#include "consolechannel.h"
+#include "linespreadpreview.h"
+#include "lineplanview.h"
 #undef private
 #undef protected
 
@@ -2199,6 +2202,65 @@ void ContextMenus_Test::everyMenuKeepsTheLaws()
     qWarning().noquote() << "MENU INVENTORY (place | top-level items | order)\n" + g_inventory.join("\n");
     QVERIFY2(!g_inventory.isEmpty(), "the earlier tests built no menus");
     QVERIFY2(g_lawProblems.isEmpty(), qPrintable(g_lawProblems.join("\n")));
+}
+
+void ContextMenus_Test::aMenuShutsWhenWhatItIsForGoes_data()
+{
+    QTest::addColumn<int>("which");
+    QTest::newRow("a channel") << 0;
+    QTest::newRow("a line's strip") << 1;
+    QTest::newRow("a line's plan") << 2;
+}
+
+void ContextMenus_Test::aMenuShutsWhenWhatItIsForGoes()
+{
+    /* A menu is an event loop of its own. The next page of the Simple Desk
+       took the channel away under its open menu, and a GO on a board the
+       pictures of a cue: the menu, no longer there, was freed a second time. */
+    QFETCH(int, which);
+    QWidget host;
+    QPointer<QWidget> thing;
+    if (which == 0)
+        thing = new ConsoleChannel(&host, m_doc, m_fixtures.first(), 0, false);
+    else if (which == 1)
+        thing = new LineSpreadPreview(m_doc, &host);
+    else
+        thing = new LinePlanView(m_doc, &host);
+    host.show();
+    bool open = false;
+    int asked = 0;
+    if (which == 1)
+        connect(static_cast<LineSpreadPreview *>(thing.data()), &LineSpreadPreview::popOutRequested, this, [&asked]() { ++asked; });
+    else if (which == 2)
+        connect(static_cast<LinePlanView *>(thing.data()), &LinePlanView::popOutRequested, this, [&asked]() { ++asked; });
+
+    // Picked, as ever.
+    QTimer::singleShot(0, this, [&open, which]() {
+        QMenu *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+        open = menu != nullptr;
+        if (menu != nullptr && !menu->actions().isEmpty())
+        {
+            menu->setActiveAction(menu->actions().first());
+            QTest::keyClick(menu, which == 0 ? Qt::Key_Escape : Qt::Key_Return);
+        }
+    });
+    QContextMenuEvent first(QContextMenuEvent::Mouse, QPoint(2, 2), QPoint(20, 20));
+    QApplication::sendEvent(thing, &first);
+    QVERIFY(open);
+    QCOMPARE(asked, which == 0 ? 0 : 1);
+
+    // Gone while its menu is open: the menu shuts, and nothing is done.
+    open = false;
+    QTimer::singleShot(0, this, [&open, &thing]() {
+        open = qobject_cast<QMenu *>(QApplication::activePopupWidget()) != nullptr;
+        delete thing;
+    });
+    QContextMenuEvent second(QContextMenuEvent::Mouse, QPoint(2, 2), QPoint(20, 20));
+    QApplication::sendEvent(thing, &second);
+    QVERIFY(open);
+    QVERIFY(thing.isNull());
+    QVERIFY(QApplication::activePopupWidget() == nullptr);
+    QCOMPARE(asked, which == 0 ? 0 : 1);
 }
 
 QTEST_MAIN(ContextMenus_Test)

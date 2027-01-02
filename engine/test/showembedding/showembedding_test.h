@@ -40,6 +40,11 @@ private slots:
 
     void onlyAQlccEmbeds();
     void savesExactBytesOfWhatIsNotShipped();
+    /** A look may name any path: only a script's content is kept. */
+    void onlyAScriptGoesInAsOne();
+    /** Save and Collect for Transfer take scripts and pictures, no other
+     *  kind of file */
+    void onlyScriptsAndPicturesAreTaken();
     void aCleanComputerOpensTheShowComplete();
     void installPutsTheShowsCopiesOnThisComputer();
     void identicalCopiesSayNothing();

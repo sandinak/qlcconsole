@@ -102,7 +102,16 @@ public:
 
     bool isEos();
 
+    /** The output has taken nothing for a while although there is sound for
+     *  it: its device is gone (unplugged, switched off). It never says the
+     *  sound ended either. Any thread. */
+    bool isStuck() const { return m_stuck.load(); }
+
+    /** How long that while is (ms) */
+    static const int kStuckMs = 2000;
+
 private:
+    std::atomic_bool m_stuck;
     bool m_looped;
 
     /*********************************************************************

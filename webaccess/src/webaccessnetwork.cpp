@@ -116,7 +116,7 @@ QString WebAccessNetwork::getInterfaceHTML(InterfaceInfo *iface)
         html += "<td><form style=\"margin: 5px 15px; color:#FFF;\">\n";
         html += "<table><tr>";
         html += "<td>" + tr("Access point name (SSID): ") + "</td><td><input type=\"text\" id=\"" +
-                "hotspotSSID\" size=\"15\" value=\"" + iface->ssid + "\"></td></tr>\n";
+                "hotspotSSID\" size=\"15\" value=\"" + iface->ssid.toHtmlEscaped() + "\"></td></tr>\n";
         html += "<td>" + tr("WPA-PSK Password: ") + "</td><td><input type=\"text\" id=\"" +
                 "hotspotWPAPSK\" size=\"15\" value=\"\"></td></tr>\n";
         html += "</tr></table>";
@@ -134,9 +134,9 @@ QString WebAccessNetwork::getInterfaceHTML(InterfaceInfo *iface)
         {
             html += "<table><tr>";
             html += "<td>" + tr("Access point name (SSID): ") + "</td><td><input type=\"text\" id=\"" +
-                    iface->devName + "SSID\" size=\"15\" value=\"" + iface->ssid + "\"></td></tr>\n";
+                    iface->devName + "SSID\" size=\"15\" value=\"" + iface->ssid.toHtmlEscaped() + "\"></td></tr>\n";
             html += "<td>" + tr("WPA-PSK Password: ") + "</td><td><input type=\"text\" id=\"" +
-                    iface->devName + "WPAPSK\" size=\"15\" value=\"" + iface->wpaPass + "\"></td></tr>\n";
+                    iface->devName + "WPAPSK\" size=\"15\" value=\"" + iface->wpaPass.toHtmlEscaped() + "\"></td></tr>\n";
             html += "</tr></table>";
         }
         /** IP mode radio buttons */

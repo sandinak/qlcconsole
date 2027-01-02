@@ -40,6 +40,9 @@ private slots:
      *  desk holds is said in the footer, and Release lets it go. */
     void heldChannelsAreInTheFooterUntilReleased();
     void aFixturePatchedUnderAHeldChannelLeavesOneChannel();
+    void aUniverseDeletedUnderHeldLevels();
+    /** Closed while it shows: the cue list lets go before the engine */
+    void theCueListLetsGoBeforeTheEngine();
 
 private:
     Doc* m_doc;

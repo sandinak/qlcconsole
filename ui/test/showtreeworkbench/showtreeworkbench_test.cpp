@@ -65,6 +65,7 @@
 #include "inputoutputmap.h"
 #include "functionparent.h"
 #include "fixturegroup.h"
+#include "outputrulekeeper.h"
 #include "mastertimer.h"
 #include "capabilitybar.h"
 #include "paletteops.h"
@@ -966,6 +967,46 @@ void ShowTreeWorkbench_Test::solo()
     QCOMPARE(st->previewedCue(), invalidId());
     m_doc->setMode(Doc::Design);
     QCOMPARE(st->previewedCue(), s.c2);
+}
+
+void ShowTreeWorkbench_Test::soloLeavesTheCurtainAlone()
+{
+    // USTs are two travellers: open half way in cue 1, tracked in cue 2.
+    m_doc->fixture(m_fixtures[2])->setStageLook(Fixture::CurtainLook);
+    m_doc->fixture(m_fixtures[3])->setStageLook(Fixture::CurtainLook);
+    const Show s = SHOW();
+    OutputRuleKeeper *keeper = m_doc->outputRuleKeeper();
+    keeper->rebuild();
+    auto drawn = [&]() {
+        QByteArray v;
+        return keeper->heldForEdit(m_fixtures[2], &v) && !v.isEmpty() ? int(uchar(v.at(0))) : -1;
+    };
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1400, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QVERIFY(view.openInWorkbench(s.c2, s.towersLayer2));
+    Workbench *bench = view.dockedWorkbench();
+    // Nothing has run: the real ones are shut, and stay so throughout.
+    QCOMPARE(settle(m_doc).mid(0, 4), QList<int>({ 51, 51, 0, 0 }));
+    QCOMPARE(drawn(), 128);
+    bench->m_soloBtn->click();          // Towers alone
+    QVERIFY(bench->isSolo());
+    QCOMPARE(settle(m_doc, 20).mid(0, 4), QList<int>({ 51, 51, 0, 0 }));
+    QCOMPARE(drawn(), 128);
+    // The curtain's own layer: the lights go, the real one is not moved.
+    TreeCueStack *stack = qobject_cast<TreeCueStack *>(bench->stack());
+    QVERIFY(bench->selectRow(row(ProgrammingOutline::CueLayerRow, 0xFFFFFFFF,
+                                 quint32(layerNamed(stack, "USTs")))));
+    QCOMPARE(settle(m_doc, 20).mid(0, 4), QList<int>({ 0, 0, 0, 0 }));
+    QCOMPARE(drawn(), 128);
+    bench->m_soloBtn->click();
+    settle(m_doc, 20);
+    QCOMPARE(drawn(), 128);
+    // Stop: the lights go, the curtain is drawn where the cue had it.
+    bench->m_playBtn->click();
+    QCOMPARE(settle(m_doc, 20).mid(0, 4), QList<int>({ 0, 0, 0, 0 }));
+    QCOMPARE(drawn(), 128);
 }
 
 namespace
@@ -3121,6 +3162,46 @@ void ShowTreeWorkbench_Test::theCuePageIsTabbedInTheWorkbench()
     QVERIFY(view.selectNode(s.c1));
     QVERIFY(view.findChild<QWidget *>("stCueSkip")->isVisibleTo(&view));
     view.showCueTab(ShowTreeView::CueEditTab);     // leave the next test its default
+}
+
+/* The Tracking tab's count changes while the tabs are off screen (the list's
+   page is up): the tab is as wide as its new title, not cut off ("racking ·",
+   0.6.0). */
+void ShowTreeWorkbench_Test::aCountThatChangesOffScreenFitsItsTab()
+{
+    const Show s = SHOW();
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1024, 640);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QTabBar *tabs = view.findChild<QTabBar *>("stCueTabs");
+    QVERIFY(tabs != nullptr);
+
+    QVERIFY(view.selectNode(s.c1));                      // nothing carried in
+    QTest::qWait(50);
+    QVERIFY(tabs->isVisible());
+    QCOMPARE(tabs->tabText(ShowTreeView::CueTrackingTab), QStringLiteral("Tracking"));
+    const int plain = tabs->tabRect(ShowTreeView::CueTrackingTab).width();
+
+    QVERIFY(view.selectNode(s.list));
+    QTest::qWait(50);
+    QVERIFY(!tabs->isVisible());
+
+    QVERIFY(view.selectNode(s.c2));                      // the USTs carry in
+    QTest::qWait(50);
+    QVERIFY(tabs->isVisible());
+    QCOMPARE(tabs->tabText(ShowTreeView::CueTrackingTab), QStringLiteral("Tracking · 1"));
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!shots.isEmpty())
+    {
+        QDir().mkpath(shots);
+        QVERIFY(view.grab().save(QDir(shots).filePath(QStringLiteral("cue-tabs-count.png"))));
+    }
+    const QRect laidOut = tabs->tabRect(ShowTreeView::CueTrackingTab);
+    QVERIFY2(laidOut.width() > plain, qPrintable(QString("%1 <= %2").arg(laidOut.width()).arg(plain)));
+    // The same as a layout made from scratch.
+    tabs->setTabText(ShowTreeView::CueTrackingTab, tabs->tabText(ShowTreeView::CueTrackingTab));
+    QCOMPARE(laidOut, tabs->tabRect(ShowTreeView::CueTrackingTab));
 }
 
 /* The tracked list wraps under itself: at 1024x640 nothing in it is clipped. */

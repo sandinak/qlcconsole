@@ -327,6 +327,9 @@ protected slots:
     void slotKeyPressed(const QKeySequence& keySequence) override;
     void slotKeyReleased(const QKeySequence& keySequence) override;
 
+    /** Going to Design lets go of a Flash that is held. */
+    void slotModeChanged(Doc::Mode mode) override;
+
 protected:
     QKeySequence m_keySequence;
 

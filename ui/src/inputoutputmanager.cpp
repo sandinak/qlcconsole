@@ -636,6 +636,9 @@ void InputOutputManager::slotCurrentItemChanged()
     quint32 universe = item->data(Qt::UserRole).toInt();
     if (m_editorUniverse == universe)
         return;
+    // Another show being opened: a row of the last one, on its way out
+    if (universe >= m_ioMap->universesCount())
+        return;
 
     if ((universe + 1) != m_ioMap->universesCount())
         m_deleteUniverseAction->setEnabled(false);
@@ -699,7 +702,7 @@ void InputOutputManager::selectUniverse(quint32 universe)
 
 void InputOutputManager::slotAudioInputChanged()
 {
-    m_doc->destroyAudioCapture();
+    m_doc->restartAudioCapture();
 }
 
 void InputOutputManager::slotUndoAvailabilityChanged()
@@ -852,7 +855,11 @@ void InputOutputManager::syncRows()
     while (m_list->count() > count)
         delete m_list->takeItem(m_list->count() - 1);
     while (m_list->count() < count)
-        updateItem(new QListWidgetItem(m_list), quint32(m_list->count()));
+    {
+        // Counted before the row is made: a compiler may do either first.
+        const quint32 universe = quint32(m_list->count());
+        updateItem(new QListWidgetItem(m_list), universe);
+    }
 }
 
 void InputOutputManager::slotDocLoaded()

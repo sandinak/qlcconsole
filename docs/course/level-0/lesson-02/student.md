@@ -6,6 +6,9 @@ permalink: /class/0-2/
 nav_exclude: true
 search_exclude: true
 today: "Learn the four qualities of light, then watch the clip again only for the lighting and log each change by quality and job."
+solo: "Use the clip you picked in Lesson 0.1."
+next: 0-3
+next_title: "Lesson 0.3: Building a look"
 words:
   - term: Intensity
     means: "How bright a light is, from **Full** down to **Out**. Also called **level**."

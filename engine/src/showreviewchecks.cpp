@@ -1110,6 +1110,34 @@ static void fix21(ReviewContext &ctx, QList<ReviewFinding> &out)
     }
 }
 
+/* Owner, 2026-12-23: a laser nothing holds, or that being held at 0 may not
+   put out. A class 1 or 2 one is a light, and is not listed. */
+static void fix26(ReviewContext &ctx, QList<ReviewFinding> &out)
+{
+    for (Fixture *fx : ctx.doc()->fixtures())
+    {
+        if (!FixtureRest::isLaser(fx))
+            continue;
+        const QLCPhysical::LaserClass cls = FixtureRest::laserClass(fx);
+        const bool unclassed = cls == QLCPhysical::NoLaserClass;
+        const bool loose = unclassed && !FixtureRest::isHazard(fx);
+        const bool lit = (unclassed || QLCPhysical::isHazardousLaserClass(cls)) && !FixtureRest::laserDarkAtZero(fx);
+        if (!loose && !lit)
+            continue;
+        QStringList text;
+        if (loose)
+            text << tr("%1 has no laser class, so it counts as a plain light: any cue, slider or preview "
+                       "can fire it. Set its Laser class from its label.").arg(fx->name());
+        if (lit)
+            text << tr("%1's definition doesn't say that 0 turns its beam off, so it may still fire when the "
+                       "app holds it off. Check the real unit with every channel at 0, and use its key switch "
+                       "until you have.").arg(fx->name());
+        out << ReviewContext::make(QStringLiteral("FIX-26"), ReviewFinding::Warning, text.join(QLatin1Char(' ')),
+            fixtureKeys({ fx->id() }), QByteArray(loose ? "class" : "") + (lit ? "off" : ""),
+            QStringLiteral("fixtures"), variantIds({ fx->id() }));
+    }
+}
+
 /* Board Q352/Q353: the hazards some scene sets above off (a cue's, a VC
    button's, any): the ones the spotter has to let fire. */
 static QList<quint32> hazardsCued(Doc *doc)
@@ -1123,6 +1151,9 @@ static void fix22(ReviewContext &ctx, QList<ReviewFinding> &out)
     const DeskRecord *desk = ctx.doc()->deskRecord();
     const OutputRuleKeeper *keeper = ctx.doc()->outputRuleKeeper();
     QStringList burst, running, phoned, unheld, alone, lso;
+    // Its key is set on this computer, but nobody can press it now (its device away, not patched, turned off).
+    QStringList burstDead, runningDead;
+    QList<quint32> burstDeadIds, runningDeadIds;
     QList<quint32> burstIds, runningIds, phonedIds, unheldIds, aloneIds, lsoIds;
     for (quint32 id : hazardsCued(ctx.doc()))
     {
@@ -1172,8 +1203,14 @@ static void fix22(ReviewContext &ctx, QList<ReviewFinding> &out)
         if (!list.contains(OutputRuleKeeper::kBoardOperator))
             continue;
         const DeskRecord::Role needs = isBurst ? DeskRecord::HazardHold : DeskRecord::HazardArm;
-        if (desk != nullptr && desk->isSet(needs))
+        if (desk != nullptr && desk->isLive(needs))
             continue;
+        if (desk != nullptr && desk->isSet(needs))
+        {
+            (isBurst ? burstDead : runningDead) << fx->name();
+            (isBurst ? burstDeadIds : runningDeadIds) << id;
+            continue;
+        }
         (isBurst ? burst : running) << fx->name();
         (isBurst ? burstIds : runningIds) << id;
     }
@@ -1195,8 +1232,26 @@ static void fix22(ReviewContext &ctx, QList<ReviewFinding> &out)
                "give it other spotters in Show Settings ▸ Hazards.")
                 .arg(burst.join(QStringLiteral(", "))),
             fixtureKeys(burstIds), QByteArray("hold"), QStringLiteral("hazardkeys"), variantIds(burstIds));
+    /* Set, but nobody can press it: it looked done (the owner, 2026-12-22:
+       hazard keys left on a MIDI port long gone, and nothing said so). */
+    auto dead = [&](DeskRecord::Role role, const QString &what, const QList<quint32> &ids, const QByteArray &key) {
+        out << ReviewContext::make(QStringLiteral("FIX-22"), ReviewFinding::Blocker,
+            tr("%1 can't be pressed (%2), and cues fire %3. Plug its device in, or Learn it on another control "
+               "in Control ▸ Control Surfaces… ▸ Hazards.")
+                .arg(DeskRecord::roleName(role), desk->stateText(role), what),
+            fixtureKeys(ids), key, QStringLiteral("hazardkeys"), variantIds(ids));
+    };
+    if (!burstDead.isEmpty())
+        dead(DeskRecord::HazardHold, tr("%1, which then never fires").arg(burstDead.join(QStringLiteral(", "))),
+             burstDeadIds, QByteArray("holddead"));
+    if (!runningDead.isEmpty())
+        dead(DeskRecord::HazardArm, tr("%1, which then never fires").arg(runningDead.join(QStringLiteral(", "))),
+             runningDeadIds, QByteArray("armdead"));
     // A show that fires hazards with no Kill: nothing turns one off at once.
     const QList<quint32> cued = hazardsCued(ctx.doc());
+    if (!cued.isEmpty() && desk != nullptr && desk->isSet(DeskRecord::HazardKill)
+        && !desk->isLive(DeskRecord::HazardKill))
+        dead(DeskRecord::HazardKill, tr("hazards it would turn off at once"), cued, QByteArray("killdead"));
     if (!cued.isEmpty() && (desk == nullptr || !desk->isSet(DeskRecord::HazardKill)))
         out << ReviewContext::make(QStringLiteral("FIX-22"), ReviewFinding::Warning,
             tr("Cues fire hazards, but no Hazard kill is set on this computer: the spotter has nothing "
@@ -1216,12 +1271,12 @@ static void fix22(ReviewContext &ctx, QList<ReviewFinding> &out)
                "spotters in Show Settings ▸ Hazards.")
                 .arg(unheld.join(QStringLiteral(", "))).arg(OutputRuleKeeper::kMaxSpotters),
             fixtureKeys(unheldIds), QByteArray("nohold"), QStringLiteral("hazards"), variantIds(unheldIds));
-    /* Spotters' phones with no show PIN: anyone on the show Wi-Fi who opens
-       the spotter page could hold a hazard for them. */
+    /* Spotters' phones with no show PIN: no phone may hold or arm then
+       (anyone on the show Wi-Fi could be that phone), so they never fire. */
     if (!phoned.isEmpty() && (ctx.doc()->operateSettings() == nullptr || !ctx.doc()->operateSettings()->hasPin()))
-        out << ReviewContext::make(QStringLiteral("FIX-22"), ReviewFinding::Warning,
-            tr("%1 held from a spotter's phone, but the show has no PIN: anyone on the show Wi-Fi who "
-               "opens the spotter page could hold it. Give the show a PIN (Show Settings).")
+        out << ReviewContext::make(QStringLiteral("FIX-22"), ReviewFinding::Blocker,
+            tr("%1 held from a spotter's phone, but the show has no PIN: no phone can hold or arm, so it "
+               "never fires. Give the show a PIN (Show Settings).")
                 .arg(phoned.join(QStringLiteral(", "))),
             fixtureKeys(phonedIds), QByteArray("phonepin"), QStringLiteral("hazards"), variantIds(phonedIds));
     /* H2 (board Q410): "Spotters use their phones" is on, so the phones must
@@ -2118,6 +2173,11 @@ QList<ShowReview::Check> ShowReviewChecks::showChecks()
           tr("A laser of class 3R, 3B or 4 (or of unknown class) is a hazard: it is never fired by an "
              "edit, a preview or Locate. Treated as a Light, any of those can fire it. Accept it "
              "only with the note naming who approved it (the venue's laser safety officer)."), fix21 },
+        { QStringLiteral("FIX-26"), tr("A laser that may not be held off"), S::Fixtures,
+          tr("The app keeps a laser off by holding every channel at 0, and only once it has a class of 3R "
+             "or more (3a and IIIa on older US labels). One with no Laser class is a plain light to the "
+             "app. One whose definition names no off value at 0 may still fire while it is held. Set the "
+             "class in Fixture Properties, and look at the real unit with everything at 0."), fix26 },
         { QStringLiteral("FIX-22"), tr("Hazard cues with no spotter's control"), S::Fixtures,
           tr("A hazard fires only as the spotter lets it: a Burst (flame, CO2, confetti) while their "
              "Hazard hold is held down, a Running one (fog, haze, a laser) once their Hazard arm has "

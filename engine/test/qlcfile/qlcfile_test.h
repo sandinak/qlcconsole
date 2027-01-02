@@ -40,6 +40,12 @@ private slots:
      *  gear live in the per-platform user folder, like fixture definitions
      *  (they were the Mac's path everywhere). */
     void userFoldersAreThePlatformsUserFolder();
+    /** A write that doesn't fit leaves the file that was there, and nothing
+     *  beside it (writeWhole()) */
+    void aFileIsWrittenWholeOrNotAtAll();
+    void aFullDiskKeepsEachKind_data();
+    void aFullDiskKeepsEachKind();
+    void everySaveLooksAtItsLastPart();
     void XMLReader();
     void getXMLHeader();
     void errorString();

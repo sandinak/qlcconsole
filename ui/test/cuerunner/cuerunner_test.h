@@ -61,6 +61,8 @@ private slots:
     /** Teaching: terms on the Run tab's heads and buttons carry the glossary */
     void glossaryLinesOnTheRunTab();
     void goSubGoBackAndWhatChanges();
+    // A curtain: where it is, and which press would move it.
+    void aCurtainIsSaidHeldAndWarnedOf();
     /** The cue on stage deleted: "held until GO", the next cue is NEXT. */
     void theCueOnStageDeletedIsSaidHeldUntilGo();
     /** The pad's role on the Run tab (0.4 Pad Run): Tools / Run / ARMED,
@@ -89,6 +91,12 @@ private slots:
     void loadNextAndPreviousFollowTheRunningOrder();
     void aClickInDesignShowsTheCue();
     void aClickInOperateOnlyPicksTheCue();
+    void aLetterNeverMovesThePick_data();
+    void aLetterNeverMovesThePick();
+    void aLetterNeverPicksAnotherList();
+    void noKeyOnTheClosedBoxPicksAnotherList_data();
+    void noKeyOnTheClosedBoxPicksAnotherList();
+    void theWheelNeverPicksAnotherList();
     void aHeldSpaceIsOneGo();
     void aClickInOperatePicksShots();
     void runnersAndShowControlMirrorOneState();

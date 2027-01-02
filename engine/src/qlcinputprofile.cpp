@@ -21,7 +21,6 @@
 #include <QRegularExpression>
 #include <QSet>
 #include <QXmlStreamWriter>
-#include <QSaveFile>
 #include <QString>
 #include <QDebug>
 #include <QMap>
@@ -689,14 +688,8 @@ bool QLCInputProfile::saveXML(const QString& fileName)
        another build's output -- and blocked for half a minute and more on a
        busy machine (the save test took 29 s of a 40-56 s run under the
        gate). Same fix as QLCFixtureDefCache::storeFixtureDef(). */
-    QSaveFile file(fileName);
-    if (file.open(QIODevice::WriteOnly) == false)
-    {
-        qWarning() << Q_FUNC_INFO << "Unable to write to" << fileName;
-        return false;
-    }
-
-    QXmlStreamWriter doc(&file);
+    QByteArray xml;
+    QXmlStreamWriter doc(&xml);
     doc.setAutoFormatting(true);
     doc.setAutoFormattingIndent(1);
     QLCFile::writeXMLHeader(&doc, KXMLQLCInputProfile);
@@ -773,11 +766,9 @@ bool QLCInputProfile::saveXML(const QString& fileName)
 
     /* End the document and close all the open elements */
     doc.writeEndDocument();
-    if (doc.hasError() || file.commit() == false)
-    {
-        qWarning() << Q_FUNC_INFO << "Unable to write to" << fileName;
+    // Not doc.hasError(): that is a character XML can't hold, left out of a name.
+    if (QLCFile::writeWhole(fileName, xml) != QFile::NoError)
         return false;
-    }
 
     m_path = fileName;
     return true;
@@ -843,7 +834,7 @@ int QLCInputProfile::deviceMatchScore(const QString &deviceName) const
     for (const QString &m : m_deviceMatches)
     {
         // The name as the system gives it, a glob: the strongest.
-        const QRegularExpression re(QRegularExpression::wildcardToRegularExpression(m.trimmed()),
+        const QRegularExpression re(QRegularExpression::wildcardToRegularExpression(m.trimmed(), QRegularExpression::NonPathWildcardConversion),
                                     QRegularExpression::CaseInsensitiveOption);
         const QStringList pw = deviceWords(QString(m).remove(QLatin1Char('*')).remove(QLatin1Char('?')));
         if (re.match(name).hasMatch())
@@ -895,7 +886,7 @@ bool QLCInputProfile::isOtherPortOf(const QString &deviceName) const
         static const QRegularExpression unit(QStringLiteral("^\\d+- "));
         name.remove(unit);
         for (const QString &m : m_devicePorts)
-            if (QRegularExpression(QRegularExpression::wildcardToRegularExpression(m.trimmed()),
+            if (QRegularExpression(QRegularExpression::wildcardToRegularExpression(m.trimmed(), QRegularExpression::NonPathWildcardConversion),
                                    QRegularExpression::CaseInsensitiveOption).match(name).hasMatch())
                 return true;
     }
@@ -935,7 +926,7 @@ bool QLCInputProfile::asksForDevice(const QString &deviceName) const
     name.remove(unit);
     for (const QString &m : m_deviceAsks)
     {
-        const QRegularExpression re(QRegularExpression::wildcardToRegularExpression(m.trimmed()),
+        const QRegularExpression re(QRegularExpression::wildcardToRegularExpression(m.trimmed(), QRegularExpression::NonPathWildcardConversion),
                                     QRegularExpression::CaseInsensitiveOption);
         if (re.match(name).hasMatch())
             return true;

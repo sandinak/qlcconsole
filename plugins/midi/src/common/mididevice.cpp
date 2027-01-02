@@ -123,7 +123,7 @@ QString MidiDevice::name() const
 
 void MidiDevice::setMidiChannel(int channel)
 {
-    m_midiChannel = channel;
+    m_midiChannel = qBound(0, channel, MAX_MIDI_CHANNELS);     // (a show file's, too)
 }
 
 int MidiDevice::midiChannel() const

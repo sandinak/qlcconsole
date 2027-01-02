@@ -6,14 +6,17 @@ permalink: /class/1-1/
 nav_exclude: true
 search_exclude: true
 today: "Program the first three cues of \"Everybody Scream\" in the Show Tree and play them with **GO**."
-files: [lesson-1-1-start.qlcc]
+solo: "Be all three roles: read a step out loud, do it, then look at the stage before the next one."
+next: 1-2
+next_title: "Lesson 1.2: Colour and intensity tell the mood"
+files: [lesson-1-1-start.qlcc, lesson-1-1-web-start.qlcc]
 app: true
 web: true
 words:
   - term: Cue
-    means: "A planned lighting change, tied to a moment in the song. It has a number (1.0.1) and a name."
+    means: "A planned lighting change, tied to a moment in the song. It has a number (1.0.0, 1.0.1…) and a name."
   - term: Cue list
-    means: "The show's cues, in order. GO plays one list, so a show is one list and each song is a section of it: the first number is the song: 1.x.x is song 1, 2.x.x song 2."
+    means: "The show's cues, in order. GO plays one list, top to bottom. Ours is called *01-Everybody Scream*, after its song."
   - term: Production
     means: "The whole show: every cue list in it."
   - term: Group
@@ -44,9 +47,9 @@ Fill in **Why** on paper first: what should the audience feel?
 
 | Cue | When | Why | Lights |
 |---|---|---|---|
-| 1.0.1 Pose | Before the first note | | TrussC-RGB: Blue, Full |
-| 1.0.2 Verse | First words | | StepTops: Warm White, 75% |
-| 1.0.3 Chorus | First chorus | | Steps: Magenta, Full |
+| 1.0.0 Pose | Before the first note | | TrussC-RGB: Blue, Full |
+| 1.0.1 Verse | First words | | StepTops: Warm White, 75% |
+| 1.0.2 Chorus | First chorus | | Steps: Magenta, Full |
 
 Roles: **Driver** (mouse), **Navigator** (reads each step), **Designer**
 (watches the stage). Switch after each cue.
@@ -69,11 +72,12 @@ Roles: **Driver** (mouse), **Navigator** (reads each step), **Designer**
    ![The Show Tree tab](../../images/lesson-1-1/showtree-tab.png)
 
 5. **+ Production**, type `Spring Show`, **OK**.
-6. **+ Cue List**, type `Spring Show`, **OK**.
-7. **+ Section**, type `Everybody Scream`, **OK**. Click its first cue,
-   **1.0.1**, type `Pose` in **Name**, press **Return**: **1.0.1 Pose**.
+6. **+ Cue List**, type `01-Everybody Scream`, **OK**.
+7. **+ Cue**. Its **Name** box is ready: type `Pose`, press **Return**.
+   The tree reads **1.0.0 Pose**.
 
-   {% include inapp.html do="Add a second song later" path="+ Section" see="GO plays one list, so a show has one. Each song is a **section** of it, numbered from its own first number (2.… for song 2). **+ Section** starts the next; don't make a second list." %}
+   {% include inapp.html do="Add a second song later" path="+ Section" see="GO plays one list, so a second song goes in this one, as a **section** with numbers of its own (2.0.0…). Don't make a second list. Lesson 3.8 does it." %}
+
 8. In the Library, open **All → Groups → Trusses** and drag
    **TrussC-RGB** onto the dashed box under **Layers**. The note in the
    top bar says where the drop lands: read it before you let go.
@@ -125,28 +129,33 @@ will make before you press it. It follows you to the other tabs: on
 the Fixtures tab it makes a group in the folder, and in Build a scene or
 a palette in the folder you are on.
 
-Click **1.0.3 Chorus**, press **⇧⌘N**, type `Button`, **Return**. Then
+Click **1.0.2 Chorus**, press **⇧⌘N**, type `Button`, **Return**. Then
 **⌘Z** twice: the name goes, then the cue.
 
 ## On a Chromebook
 
+**No other computer?** Do the whole lesson in the
+[practice version](../../web/): the same steps 5 to 14, with our stage and
+GO in the browser. Then **Save to file**. (That file opens only in the
+practice version.)
+
+**With a computer that has the app to finish on:** use the web editor.
 Why: the web editor builds the cues; the stage and GO are the lab
 computer's. The page can't start a Production or a cue list, so steps 5
-and 6 are done once in the app: your teacher gives you
-`lesson-1-1-web-start.qlcc` with `Spring Show` and its list with the `Everybody Scream` section
-already in it. Follow
+and 6 are already done in `lesson-1-1-web-start.qlcc` (download it above): it has
+`Spring Show` and its list `01-Everybody Scream`. Follow
 [Editing on a Chromebook](../chromebook/) to copy, open and save it.
 
 The page is laid out like the app's **Show Tree** tab: the Library on
 the left, the Show in the middle, the cue page on the right.
 
-1. **Show Tree** tab. Click the **Everybody Scream** section's first cue. In the
-   cue page type `Pose` in **Name**. The page numbers it **1.0.1**.
+1. **Show Tree** tab. Click **01-Everybody Scream**, then **+ Cue**. In the
+   cue page type `Pose` in **Name**. The page numbers it **1.0.0**.
 2. **+ Layer** → **TrussC-RGB**. In the layer's **Colour** row click
    **Blue**; in **Dimmer**, **Full**.
-3. **+ Cue**: `Verse`, **1.0.2**. **+ Layer** → **StepTops**, **Warm
+3. **+ Cue**: `Verse`, **1.0.1**. **+ Layer** → **StepTops**, **Warm
    White**, **75%**.
-4. **+ Cue**: `Chorus`, **1.0.3**. **+ Layer** → **Steps**, **Magenta**,
+4. **+ Cue**: `Chorus`, **1.0.2**. **+ Layer** → **Steps**, **Magenta**,
    **Full**.
 5. **Save**. On the lab computer open the file, press **Ctrl+S** at the
    footer line, then do steps 14 and 15: **Run** tab, **GO** three times.
@@ -159,9 +168,9 @@ them when it opens the file.
 ## Exit ticket
 
 1. Explain what a **cue** is, as you would to someone new to the crew.
-2. Cue 1.0.1 Pose has one **layer**. Write it the way the Show Tree shows
+2. Cue 1.0.0 Pose has one **layer**. Write it the way the Show Tree shows
    it (group, colour, level).
-3. You didn't touch the cyc in 1.0.2 Verse, yet it was still blue. Why?
+3. You didn't touch the cyc in 1.0.1 Verse, yet it was still blue. Why?
 4. Pick one cue. What should the audience feel, and how does the lighting
    get them there?
 

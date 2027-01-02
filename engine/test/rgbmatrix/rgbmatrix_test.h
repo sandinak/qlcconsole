@@ -60,6 +60,7 @@ private slots:
     void aColourChangeRunsBeforeItsScriptGoes();
     /** Deleted while its script makes a map: the delete waits for it */
     void aMatrixDeletedMidMapWaitsForIt();
+    void aColourNumberPastTheLimitIsLeftOut();
     /** Running (coverage campaign: preRun/write/postRun were never run):
      *  a Plain matrix writes its colour to every head and follows a change;
      *  stopped, it lets go; a scripted one steps on its duration */

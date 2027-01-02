@@ -29,6 +29,7 @@
 #include "midioutputdevice.h"
 #include "midiinputdevice.h"
 #include "midienumerator.h"
+#include "midilocks.h"
 #include "midiprotocol.h"
 #include "midiplugin.h"
 #include "qlcconfig.h"
@@ -43,6 +44,8 @@ void MidiPlugin::init()
     qDebug() << Q_FUNC_INFO;
 
     m_enumerator = new MidiEnumerator(this);
+    // The lines first: whoever hears configurationChanged() reads them.
+    connect(m_enumerator, &MidiEnumerator::configurationChanged, this, &MidiPlugin::numberInputs);
     connect(m_enumerator, SIGNAL(configurationChanged()),
             this, SIGNAL(configurationChanged()));
     m_enumerator->rescan();
@@ -188,8 +191,12 @@ void MidiPlugin::writeUniverse(quint32 universe, quint32 output, const QByteArra
 {
     Q_UNUSED(universe)
 
+    if (!dataChanged)
+        return;
+    // On the universe's own thread: a board pulled out takes its device along
+    QMutexLocker locker(MidiOutputsLock::mutex());
     MidiOutputDevice* dev = outputDevice(output);
-    if (dev != NULL && dataChanged)
+    if (dev != NULL)
         dev->writeUniverse(data);
 }
 
@@ -205,6 +212,13 @@ MidiOutputDevice* MidiPlugin::outputDevice(quint32 output) const
  * Inputs
  *****************************************************************************/
 
+void MidiPlugin::numberInputs()
+{
+    const QList<MidiInputDevice *> devices = m_enumerator->inputDevices();
+    for (int i = 0; i < devices.size(); ++i)
+        devices.at(i)->setLine(quint32(i));
+}
+
 bool MidiPlugin::openInput(quint32 input, quint32 universe)
 {
     Q_UNUSED(universe)
@@ -213,6 +227,15 @@ bool MidiPlugin::openInput(quint32 input, quint32 universe)
     MidiInputDevice* dev = inputDevice(input);
     if (dev != NULL && dev->isOpen() == false)
     {
+        /* The driver calls on a thread of its own, so slotValueChanged() is
+           queued and waits while the main thread is busy. Said at once too,
+           ahead of it: the spotter's Kill and Hold let go never wait. */
+        dev->setLine(input);
+        disconnect(m_atOnce.take(dev));
+        m_atOnce.insert(dev, connect(dev, &MidiInputDevice::valueChanged, this,
+                                     [this, dev](const QVariant &, ushort channel, uchar value) {
+                                         emit inputReadAtOnce(dev->line(), channel, value);
+                                     }, Qt::DirectConnection));
         connect(dev, SIGNAL(valueChanged(QVariant,ushort,uchar)),
                 this, SLOT(slotValueChanged(QVariant,ushort,uchar)));
         connect(dev, SIGNAL(mtcTimeChanged(QVariant,quint32,uchar)),
@@ -234,6 +257,7 @@ void MidiPlugin::closeInput(quint32 input, quint32 universe)
     {
         removeFromMap(universe, input, Input);
         dev->close();
+        disconnect(m_atOnce.take(dev));
         disconnect(dev, SIGNAL(valueChanged(QVariant,ushort,uchar)),
                    this, SLOT(slotValueChanged(QVariant,ushort,uchar)));
         disconnect(dev, SIGNAL(mtcTimeChanged(QVariant,quint32,uchar)),

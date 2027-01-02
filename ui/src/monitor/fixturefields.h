@@ -107,6 +107,12 @@ public:
      *  text typed); empty function: the dialog. */
     static void setLaserConfirm(const std::function<QString(const QString &laserClass)> &answer);
 
+    /** Take a universe or address still being typed (they move the fixture on
+     *  Enter or as the box is left, and a click on OK does not leave it on
+     *  every system), as OK does. False when the fixture is not where the
+     *  boxes say: why is shown under them, with the address picked out. */
+    bool commitDmx();
+
 signals:
     /** A field is about to change the fixtures: @p field names it, so a run of
      *  steps on one spin box can be one undo. */

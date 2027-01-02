@@ -21,6 +21,8 @@
 #define INPUTOUTPUTPATCHEDITOR_H
 
 #include <QWidget>
+#include <QSharedPointer>
+#include <QVector>
 
 #include "ui_inputoutputpatcheditor.h"
 
@@ -118,10 +120,10 @@ private slots:
     void slotSampleRateIndexChanged(int index);
     void slotAudioChannelsChanged(int index);
     void slotAudioInputPreview(bool enable);
-    void slotAudioUpdateLevel(double *spectrumBands, int size, double maxMagnitude, quint32 power);
+    void slotAudioUpdateLevel(const QVector<double> &spectrumBands, double maxMagnitude, quint32 power);
 
 private:
-    AudioCapture *m_inputCapture;
+    QWeakPointer<AudioCapture> m_inputCapture;
     /** Decaying peak for the input level meter, so percussive/intermittent audio
      *  (beats) visibly pulses the bar instead of flashing for a single frame. */
     int m_audioPeakLevel;

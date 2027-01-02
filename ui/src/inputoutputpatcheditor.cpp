@@ -41,6 +41,7 @@
 #include "inputdevicenotices.h"
 #include "qlcfile.h"
 
+#include "sortmemory.h"
 #include "inputoutputpatcheditor.h"
 #include "inputprofileeditor.h"
 #include "audioplugincache.h"
@@ -77,7 +78,6 @@ InputOutputPatchEditor::InputOutputPatchEditor(QWidget* parent, quint32 universe
     , m_currentProfileName(KInputNone)
     , m_currentFeedbackPluginName(KOutputNone)
     , m_currentFeedback(QLCIOPlugin::invalidLine())
-    , m_inputCapture(NULL)
     , m_audioPeakLevel(0)
 {
     Q_ASSERT(universe < m_ioMap->universesCount());
@@ -114,7 +114,7 @@ InputOutputPatchEditor::InputOutputPatchEditor(QWidget* parent, quint32 universe
     }
 
     m_mapTree->setSortingEnabled(true);
-    m_mapTree->sortByColumn(KMapColumnPluginName, Qt::AscendingOrder);
+    SortMemory::remember(m_mapTree, QStringLiteral("patchDevices"), KMapColumnPluginName);
 
     /* Setup UI controls */
     setupMappingPage();
@@ -296,14 +296,22 @@ void InputOutputPatchEditor::updateProfileColumnWidget(QTreeWidgetItem *item)
         deleteBtn->setEnabled(!cur.isEmpty());
         lay->addWidget(deleteBtn);
 
-        connect(newBtn, &QPushButton::clicked, this, [this, item]() {
+        /* The list is filled again under an open dialog when a device comes
+           or goes: this row, if it is still there. */
+        const auto refresh = [this, row = QPersistentModelIndex(m_mapTree->indexFromItem(item))]() {
+            if (QTreeWidgetItem *it = m_mapTree->itemFromIndex(row))
+                updateProfileColumnWidget(it);
+            else
+                fillMappingTree();
+        };
+        connect(newBtn, &QPushButton::clicked, this, [this, refresh]() {
             if (createInputProfile().isEmpty() == false)
-                updateProfileColumnWidget(item);
+                refresh();
         });
-        connect(deleteBtn, &QPushButton::clicked, this, [this, combo, item]() {
+        connect(deleteBtn, &QPushButton::clicked, this, [this, combo, refresh]() {
             const QString name = combo->currentData().toString();
             if (name.isEmpty() == false && deleteInputProfile(name, true))
-                updateProfileColumnWidget(item);
+                refresh();
         });
 
         connect(combo, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
@@ -321,18 +329,20 @@ void InputOutputPatchEditor::updateProfileColumnWidget(QTreeWidgetItem *item)
             emit mappingChanged();
         });
 
-        connect(editBtn, &QPushButton::clicked, this, [this, combo, item]() {
+        connect(editBtn, &QPushButton::clicked, this, [this, combo, refresh]() {
             const QString name = combo->currentData().toString();
             if (name.isEmpty()) return;
             QLCInputProfile *profile = m_ioMap->profile(name);
             if (!profile) return;
             InputProfileEditor ite(this, profile, m_ioMap);
             if (ite.exec() != QDialog::Accepted) return;
+            profile = m_ioMap->profile(name);
+            if (!profile) return;
             *profile = *ite.profile();
             if (!profile->saveXML(profile->path()))
                 QMessageBox::warning(this, tr("Saving failed"),
                     tr("Unable to save %1").arg(profile->name()));
-            updateProfileColumnWidget(item);
+            refresh();
         });
     }
 
@@ -1122,29 +1132,32 @@ void InputOutputPatchEditor::slotAudioChannelsChanged(int index)
 
 void InputOutputPatchEditor::slotAudioInputPreview(bool enable)
 {
-    QSharedPointer<AudioCapture> capture(m_doc->audioInputCapture());
-    m_inputCapture = capture.data();
-
     if (enable == true)
     {
+        const QSharedPointer<AudioCapture> capture(m_doc->audioInputCapture());
+        m_inputCapture = capture;
         m_audioPeakLevel = 0;
         m_levelProgress->setValue(0);
-        connect(m_inputCapture, SIGNAL(dataProcessed(double*,int,double,quint32)),
-                this, SLOT(slotAudioUpdateLevel(double*,int,double,quint32)));
-        m_inputCapture->registerBandsNumber(FREQ_SUBBANDS_DEFAULT_NUMBER);
+        connect(capture.data(), &AudioCapture::dataProcessed,
+                this, &InputOutputPatchEditor::slotAudioUpdateLevel);
+        capture->registerBandsNumber(FREQ_SUBBANDS_DEFAULT_NUMBER);
     }
     else
     {
-        m_inputCapture->unregisterBandsNumber(FREQ_SUBBANDS_DEFAULT_NUMBER);
-        disconnect(m_inputCapture, SIGNAL(dataProcessed(double*,int,double,quint32)),
-                   this, SLOT(slotAudioUpdateLevel(double*,int,double,quint32)));
+        // The one it was asked of, which goes when the input is changed
+        const QSharedPointer<AudioCapture> capture = m_inputCapture.toStrongRef();
+        m_inputCapture.clear();
+        if (capture.isNull())
+            return;
+        capture->unregisterBandsNumber(FREQ_SUBBANDS_DEFAULT_NUMBER);
+        disconnect(capture.data(), &AudioCapture::dataProcessed,
+                   this, &InputOutputPatchEditor::slotAudioUpdateLevel);
     }
 }
 
-void InputOutputPatchEditor::slotAudioUpdateLevel(double *spectrumBands, int size, double maxMagnitude, quint32 power)
+void InputOutputPatchEditor::slotAudioUpdateLevel(const QVector<double> &spectrumBands, double maxMagnitude, quint32 power)
 {
     Q_UNUSED(spectrumBands)
-    Q_UNUSED(size)
     Q_UNUSED(maxMagnitude)
 
     // Decaying peak meter. The raw per-frame power spikes for a single ~20ms

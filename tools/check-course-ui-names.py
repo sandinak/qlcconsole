@@ -227,7 +227,32 @@ def check(root, use_lists=True):
     return hits, expected - seen_stale
 
 
+# Wording that names something real but sends a student the wrong way.
+WRONG_WAY = [
+    # The button at the top right reads the mode the app is IN: in Operate no
+    # button says Design, in Design none says Operate.
+    (re.compile(r"[Cc]lick \*\*Design\*\*"),
+     "the mode button reads the current mode: in Operate it says Operate"),
+    # The tab is Timeline.
+    (re.compile(r"\bShows tab\b"), "the tab is called Timeline"),
+]
+
+
+def wrong_way(root):
+    hits = []
+    for path in lesson_files(root) + sorted(glob.glob(os.path.join(root, "docs", "course", "class", "**", "*.md"),
+                                                      recursive=True)):
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        for pattern, why in WRONG_WAY:
+            for m in pattern.finditer(text):
+                hits.append((os.path.relpath(path, root), text.count("\n", 0, m.start()) + 1, m.group(0), why))
+    return hits
+
+
 def self_test():
+    assert WRONG_WAY[0][0].search("press Stop, then click **Design**.")
+    assert not WRONG_WAY[0][0].search("Click the mode button, which reads **Design**")
     assert norm_app("&Add Fixture...") == "Add Fixture…"
     assert norm_app("Save && Quit") == "Save & Quit"
     assert norm_name("Add ▾") == "Add"
@@ -249,13 +274,16 @@ def main():
     root = os.path.abspath(args[0] if args else
                            os.path.join(os.path.dirname(__file__), ".."))
     hits, gone = check(root, "--raw" not in sys.argv)
+    wrong = wrong_way(root)
+    for rel, n, said, why in wrong:
+        print("%s:%d: \"%s\": %s" % (rel, n, said, why))
     for rel, n, name, near in hits:
         print("%s:%d: no app string \"%s\"%s" % (
             rel, n, name, (" -- nearest: \"%s\"" % near) if near else ""))
     for name in sorted(gone):
         print("EXPECTED_STALE \"%s\" no longer occurs in the lessons: delete it" % name)
-    if hits or gone:
-        print("check-course-ui-names: %d unmatched lesson UI name(s)" % len(hits))
+    if hits or gone or wrong:
+        print("check-course-ui-names: %d unmatched lesson UI name(s), %d misleading" % (len(hits), len(wrong)))
         return 1
     print("check-course-ui-names: every lesson UI name exists in the app")
     return 0

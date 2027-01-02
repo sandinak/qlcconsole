@@ -6,6 +6,8 @@ permalink: /class/0-4/
 nav_exclude: true
 search_exclude: true
 today: "Learn what pulls the audience's eye and what colour and direction tell them, then read three pictures as the audience would."
+next: 0-5
+next_title: "Lesson 0.5: Lighting a song"
 words:
   - term: Contrast
     means: "The difference between two things: bright against dark, warm against cool, one moment against the next."

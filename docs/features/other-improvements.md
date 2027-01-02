@@ -273,6 +273,8 @@ beam/footprint overlays). Two of them in detail:
 - **Power lens** — colours fixtures by power circuit/source (part of the
   power-distribution model below).
 
+![The plot in the Power lens: each side of the rig in its outlet's colour, the outlets marked SR and SL](../images/power-lens.png)
+
 ## Blind / Park / Highlight / Flash
 
 A classroom-safety and rigging-focus trio: Blind from the show controls
@@ -320,6 +322,8 @@ each carrying a set of fixtures. A live amperage/wattage estimate appears in
 the footer in Design mode; a circuit-assignment dialog can auto-bin-pack
 fixtures onto circuits, and UPS/battery entries get a runtime estimate.
 
+![The circuits editor: two 20 A wall outlets, each carrying its side of the rig, with each one's load against its breaker's safe limit](../images/power-circuits.png)
+
 Each fixture counts as its full power times its level (dimmer times the
 average of its colours), before the Grand Master; dark, a mover idles at 15%
 of it and anything else at 2 W. Full power is the fixture's own readings if
@@ -333,6 +337,8 @@ definition), a warning when a measured full draw is over twice what the
 definition says (check the readings), which definitions have no power to go
 on, and what the figure assumes (before the Grand Master, at the default
 voltage where no circuit gives one). Click it to open the circuits editor.
+
+![The footer's power figure and its breakdown: the biggest draws by fixture type, rated or measured](../images/power-footer.png)
 
 ### A fixture's maximum draw
 
@@ -774,7 +780,11 @@ go exactly as its MIDI trigger would.
   a cue list's GO…) is refused: *"F9 is already used by Virtual Console
   Button "House lights"."* If a VC key is set later to one a trigger has,
   the Virtual Console wins while it has the keyboard, as in QLC+; anywhere
-  else the trigger fires.
+  else the trigger fires. In Operate a VC key works wherever the keyboard is
+  on the console, a cue list or a fader you clicked included (the list keeps
+  the keys no widget has), but not in a text or number field. A **Flash**
+  held by its key goes off when the key is let go, and at once if the
+  keyboard goes to another tab, field or app.
 - **Older builds.** A key trigger is saved as a `Key` attribute; a build
   without key triggers leaves it out and loads the rest. QLC+ 4 skips the
   Control Map as before.

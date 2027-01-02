@@ -8,5 +8,10 @@ export DYLD_FALLBACK_LIBRARY_PATH=../src
 if [ -x ../../midi_test.app/Contents/MacOS/midi_test ]; then
     exec ../../midi_test.app/Contents/MacOS/midi_test
 else
-    exec ../../midi_test
+    ../../midi_test || exit $?
+fi
+
+# The Linux reader, over an ALSA that is the test itself (built on Linux only).
+if [ -x ../../alsamidi_test ]; then
+    exec ../../alsamidi_test
 fi

@@ -20,6 +20,8 @@
 #include <QDir>
 #include <QTreeWidgetItemIterator>
 #include <QScrollBar>
+#include <QHeaderView>
+#include <QSettings>
 #include <QMenu>
 #include <QSignalSpy>
 #include <QMenu>
@@ -68,6 +70,7 @@
 #include "patchinventorydialog.h"
 #include "addfixture.h"
 #include "creategroupsdialog.h"
+#include "contextmenus.h"
 #include "fixturegroupsource.h"
 #include "monitorinventorypanel.h"
 #include "outputrulesdialog.h"
@@ -123,6 +126,91 @@ void FixtureManager_Test::init()
 void FixtureManager_Test::cleanup()
 {
     delete m_doc;
+}
+
+/* "everytime I start the fixture groups are unsorted" (2026-12-23): the tab
+   opens sorted by address, groups have none, so they came in the order they
+   were made. */
+void FixtureManager_Test::groupsAreByNameUnderTheAddressSort()
+{
+    QSettings().remove(QStringLiteral("listsort"));
+    const QList<QPair<QString, QString> > made = {
+        { "Wash", "" }, { "Apron", "" }, { "Movers", "" }, { "Zip", "Floor" }, { "Bars", "Floor" } };
+    for (const auto &m : made)
+    {
+        FixtureGroup *grp = new FixtureGroup(m_doc);
+        grp->setName(m.first);
+        grp->setPath(m.second);
+        QVERIFY(m_doc->addFixtureGroup(grp));
+    }
+
+    FixtureManager mgr(nullptr, m_doc);
+    mgr.m_fixtures_tree->updateTree();
+    QCOMPARE(mgr.m_fixtures_tree->header()->sortIndicatorSection(), 2);    // by address
+    const QList<QTreeWidgetItem *> roots =
+        mgr.m_fixtures_tree->findItems(QStringLiteral("Fixture Groups"), Qt::MatchExactly);
+    QCOMPARE(roots.size(), 1);
+    auto names = [](const QTreeWidgetItem *parent) {
+        QStringList out;
+        for (int i = 0; i < parent->childCount(); i++)
+            out << parent->child(i)->text(0);
+        return out;
+    };
+    QCOMPARE(names(roots.first()), QStringList({ "Apron", "Floor", "Movers", "Wash" }));
+    QCOMPARE(names(roots.first()->child(1)), QStringList({ "Bars", "Zip" }));
+
+    // The toolbar's Add Fixture to Group… list reads the same way.
+    QStringList menu;
+    foreach (QAction *a, mgr.m_groupMenu->actions())
+        if (a->data().isValid() && !a->isSeparator() && a->data().toULongLong() != 0)
+            menu << a->text();
+    QCOMPARE(menu, QStringList({ "Apron", "Bars", "Movers", "Wash", "Zip" }));
+}
+
+void FixtureManager_Test::aClickedSortIsKeptForTheNextStart()
+{
+    QSettings().remove(QStringLiteral("listsort"));
+    auto click = [](FixtureManager &mgr, int column) {
+        QHeaderView *h = mgr.m_fixtures_tree->header();
+        QTest::mouseClick(h->viewport(), Qt::LeftButton, Qt::NoModifier,
+                          QPoint(h->sectionViewportPosition(column) + h->sectionSize(column) / 2,
+                                 h->height() / 2));
+    };
+    {
+        FixtureManager mgr(nullptr, m_doc);
+        mgr.resize(1200, 700);
+        mgr.show();
+        // A sort the program does is not the person's choice.
+        mgr.m_fixtures_tree->sortByColumn(1, Qt::DescendingOrder);
+        QVERIFY(!QSettings().contains(QStringLiteral("listsort/fixtures/column")));
+        click(mgr, 0);
+        QCOMPARE(mgr.m_fixtures_tree->header()->sortIndicatorSection(), 0);
+    }
+    Qt::SortOrder left;
+    {
+        FixtureManager mgr(nullptr, m_doc);
+        mgr.resize(1200, 700);
+        mgr.show();
+        QHeaderView *h = mgr.m_fixtures_tree->header();
+        QCOMPARE(h->sortIndicatorSection(), 0);
+        const Qt::SortOrder was = h->sortIndicatorOrder();
+        click(mgr, 0);                                        // the other way round
+        left = h->sortIndicatorOrder();
+        QVERIFY(left != was);
+    }
+    {
+        FixtureManager mgr(nullptr, m_doc);
+        QCOMPARE(mgr.m_fixtures_tree->header()->sortIndicatorSection(), 0);
+        QCOMPARE(mgr.m_fixtures_tree->header()->sortIndicatorOrder(), left);
+    }
+    // A column the list does not have: the list's own sort.
+    QSettings().setValue(QStringLiteral("listsort/fixtures/column"), 99);
+    {
+        FixtureManager mgr(nullptr, m_doc);
+        QCOMPARE(mgr.m_fixtures_tree->header()->sortIndicatorSection(), 2);
+    }
+    QSettings().remove(QStringLiteral("listsort"));
+    QVERIFY(!m_doc->isModified());                            // never the show's
 }
 
 void FixtureManager_Test::aRefusedCircuitDropSaysWhy()
@@ -1678,6 +1766,86 @@ void FixtureManager_Test::createGroupFromSelectionStartsInTheCurrentFolder()
     QCOMPARE(made.first()->path(), QString("Truss/Top"));
 }
 
+void FixtureManager_Test::theGroupSubmenuMakesANewGroup()
+{
+    QVERIFY(m_doc->inputOutputMap()->addUniverse());
+    const QList<quint32> four = addDimmers(m_doc, 4, 4, "Four");
+    QCOMPARE(four.size(), 4);
+    const QString create = ContextMenus::createGroupFromSelectionText();
+    const QString item = QStringLiteral("Group ▸ ") + create;
+    QVERIFY(m_doc->fixtureGroups().isEmpty());
+
+    FixtureManager mgr(nullptr, m_doc);
+    mgr.resize(900, 600);
+    mgr.show();
+    auto rows = [&mgr](const QList<quint32> &ids) {
+        QList<QTreeWidgetItem *> out;
+        for (QTreeWidgetItemIterator it(mgr.m_fixtures_tree); *it != nullptr; ++it)
+            if ((*it)->data(KColumnName, PROP_ID).isValid()
+                && !(*it)->data(KColumnName, PROP_HEAD).isValid()
+                && ids.contains((*it)->data(KColumnName, PROP_ID).toUInt())
+                && (*it)->parent() != nullptr
+                && (*it)->parent()->data(KColumnName, PROP_UNIVERSE).isValid())
+                out << *it;
+        return out;
+    };
+    // Where Group ▸ starts in the menu: its first item.
+    auto firstInGroup = [](const QStringList &texts) {
+        for (const QString &t : texts)
+            if (t.startsWith(QStringLiteral("Group ▸ ")))
+                return t;
+        return QString();
+    };
+
+    // No groups in the show yet: one fixture, then several.
+    QCOMPARE(rows(four).size(), 4);
+    selectOnly(mgr.m_fixtures_tree, rows({ four[0] }));
+    QCOMPARE(firstInGroup(contextMenuTree(mgr)), item);
+    selectOnly(mgr.m_fixtures_tree, rows({ four[0], four[1] }));
+    QCOMPARE(firstInGroup(contextMenuTree(mgr)), item);
+
+    // Picked by keyboard in the open menu: both fixtures are in the new group.
+    whenModal<CreateGroupsDialog>([](CreateGroupsDialog *dlg) { dlg->accept(); });
+    QTimer::singleShot(0, &mgr, [&mgr]() {
+        QMenu *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+        if (menu == nullptr)
+            return;
+        QMenu *sub = menu->findChild<QMenu *>(QStringLiteral("fixtureGroupMenu"));
+        QAction *a = sub != nullptr ? sub->actions().value(0) : nullptr;
+        if (a == nullptr)
+        {
+            menu->close();
+            return;
+        }
+        menu->setActiveAction(sub->menuAction());
+        sub->setActiveAction(a);
+        QTest::keyClick(sub, Qt::Key_Return);
+    });
+    mgr.slotContextMenuRequested(
+        mgr.m_fixtures_tree->visualItemRect(rows({ four[0] }).first()).center());
+    QCOMPARE(m_doc->fixtureGroups().size(), 1);
+    QList<quint32> in = m_doc->fixtureGroups().first()->fixtureList();
+    std::sort(in.begin(), in.end());
+    QCOMPARE(in, QList<quint32>({ four[0], four[1] }));
+
+    // With groups in the show it still comes first, above Add to Group.
+    FixtureGroup *a = m_doc->fixtureGroups().first();
+    FixtureGroup *b = addGroup(m_doc, "B", "", { four[2], four[3] });
+    mgr.updateView();
+    selectOnly(mgr.m_fixtures_tree, rows(four));
+    QStringList texts = contextMenuTree(mgr);
+    QCOMPARE(firstInGroup(texts), item);
+    QVERIFY2(texts.contains("Group ▸ Add to Group ▸ B"), qPrintable(texts.join(" | ")));
+
+    // Two groups: a new one of both. One group alone: nothing to make.
+    selectOnly(mgr.m_fixtures_tree, { groupRow(mgr, a->id()), groupRow(mgr, b->id()) });
+    QCOMPARE(firstInGroup(contextMenuTree(mgr)), item);
+    selectOnly(mgr.m_fixtures_tree, { groupRow(mgr, b->id()) });
+    texts = contextMenuTree(mgr);
+    QVERIFY2(!texts.contains(item), qPrintable(texts.join(" | ")));
+    QVERIFY2(texts.contains("Add to Group ▸ B"), qPrintable(texts.join(" | ")));
+}
+
 void FixtureManager_Test::groupToolsOnARealShow()
 {
     QString show = qEnvironmentVariable("FM_DH_SHOW");
@@ -2351,9 +2519,10 @@ void FixtureManager_Test::theGroupMenuKeepsOneActionPerGroup()
     mgr.updateGroupMenu();
     QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
     QVERIFY(mgr.m_groupMenu != nullptr);
-    // The three groups, a separator and Create Fixture Group from Selection…
+    // Create Fixture Group from Selection…, a separator and the three groups
     const int perRefresh = 3 + 2;
     QCOMPARE(mgr.m_groupMenu->actions().size(), perRefresh);
+    QCOMPARE(mgr.m_groupMenu->actions().first()->text(), ContextMenus::createGroupFromSelectionText());
     // the menu's own menuAction() is a child too: count what a refresh adds
     const qsizetype once = mgr.m_groupMenu->findChildren<QAction *>(Qt::FindDirectChildrenOnly).size();
     for (int i = 0; i < 5; i++)

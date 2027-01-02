@@ -36,7 +36,6 @@
 #include <QFileDialog>
 #include <QPdfWriter>
 #include <QPageSize>
-#include <QSaveFile>
 #include <QSettings>
 #include <QFileInfo>
 #include <QLocale>
@@ -62,6 +61,7 @@
 #include "focusmodepanel.h"
 #include "fixturegroup.h"
 #include "stagetarget.h"
+#include "qlcfile.h"
 #include "fixture.h"
 #include "truss.h"
 #include "doc.h"
@@ -1200,11 +1200,11 @@ bool FocusCallsDialog::writeReport(Doc *doc, const QString &venue, const QString
     }
     const QString text = suffix == QLatin1String("csv") ? FocusReport::csv(doc, venue)
                                                         : FocusReport::html(doc, venue, show);
-    QSaveFile f(path);
-    if (!f.open(QIODevice::WriteOnly) || f.write(text.toUtf8()) < 0 || !f.commit())
+    QString error;
+    if (QLCFile::writeWhole(path, text.toUtf8(), &error) != QFile::NoError)
     {
         if (why != nullptr)
-            *why = tr("Cannot write %1: %2").arg(QDir::toNativeSeparators(path), f.errorString());
+            *why = tr("Cannot write %1: %2").arg(QDir::toNativeSeparators(path), error);
         return false;
     }
     return true;

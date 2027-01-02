@@ -58,6 +58,9 @@ private slots:
      *  Standby and Dismiss, each clicking the row's own button (same slot,
      *  same effect). Its buttons share one font size. */
     void foldedMessageKeepsItsButtons();
+    /** The keyboard fuzz test (12-30): a group master clicked never has the
+     *  keyboard, so Down and Home stay the cue list's. */
+    void aGroupMasterTakesNoKeys();
 
 private:
     struct Message

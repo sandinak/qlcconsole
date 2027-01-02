@@ -43,6 +43,10 @@ Fixture…** and **New from Template…**. **File ▸ New** opens on this tab.
    shows up before anything is patched to it. Patched fixtures nest under
    whichever universe they're on.
 
+Click a column header to sort by it, and again to turn the sort over. The
+tab opens sorted that way next time, on this computer. It starts by address;
+fixture groups, which have none, are then listed by name.
+
 Two more appear at the very top **only when the show has the problem**:
 
 - **Duplicate names (N)** (amber) — one row per name that more than one
@@ -131,13 +135,18 @@ opens on a proposal, which you review and edit before anything changes:
 3. **The proposal** — one row per fixture; edit any mode, universe or
    address.
 4. **What Apply will do**, and any conflicts.
-5. **Apply** — off while there are conflicts.
+5. **Apply** — off while there are conflicts; the line beside it says why.
 
 - One row per fixture: model, **Mode** (the mode decides the DMX
   footprint, so it's chosen here — a generic dimmer gets a channel count),
   channels, **Connection**, **Universe**, **Address**, **Via** (the node port
   that will feed it) and **Status** (ok / new universe / moves from U.A /
   CONFLICT). Conflicts are flagged live and Apply stays off while any remain.
+- **A conflict names what is in the way**: "28 is used by Fountain 24 relay",
+  a channel the venue reserves, or an address that runs past 512. **Use Next
+  Free** beside Apply moves what is in conflict to the next address with room
+  for it in the same universe; nothing is patched until Apply. To take the
+  address itself, move or remove the fixture that has it first.
 - A fixture that a scene sets channel-by-channel keeps its mode: the scene
   stores channel numbers, so another mode would put its values on the wrong
   channels.
@@ -650,9 +659,9 @@ group in a sub-folder underneath it — gets its path updated to match.
   Groups" selected: an empty 4×4 group named *New Group* in that folder,
   selected, with its name in the editor ready to type. The **Edit** menu
   says where it goes (*New Group in Movers (⇧⌘N)*).
-- **Select fixtures and/or groups → right-click → Selection ▸ "Create
-  Fixture Group from Selection…"**, or the toolbar's **Add Fixture to
-  Group** arrow ▸ the same item at the bottom — one group of the selection, a
+- **Select fixtures and/or groups → right-click → Group ▸ "Create Fixture Group from Selection…"**
+  (also under Selection ▸), or the toolbar's **Add Fixture to
+  Group** arrow ▸ the same item at the top — one group of the selection, a
   group per head type, or a group per head type for each fixture, previewed
   before any is made (below). Fixtures and groups picked together (⌘-click)
   make one group: each group a block, each fixture whole. The Lighting
@@ -1127,6 +1136,29 @@ with an amber dashed outline and a **held** badge (a curtain gets its
 **held while editing** mark). A GO from the Run moves them for real,
 over the cue's fade. **Blind** changes only what is drawn.
 
+**Only a deliberate command moves them.** A GO, a Virtual Console button or
+fader, and the Simple Desk do. A preview, an editor's **Test**, the scene
+editor's sliders, the programmer, **Highlight**, **Flash** and **Locate**
+don't: the lights in the same scene follow, the curtain stays where it is. You set this once, on the fixture;
+the scene only says where the curtain goes. Changing the curtain's own value
+in a look the show is playing right now does move it, as **Edit Live** does.
+
+**Solo isolates lights.** Neither **Solo** nor **Stop** takes the curtain
+away: the plot and the Rig Overview go on drawing it where the cue in edit has
+it. Test a scene that sets the curtain and they draw it there, with the
+**held** badge, while the real one stays put.
+
+**Where it is, in words.** A held curtain is in no cue's look, so the Run tab
+says it on a line of its own: *Main drape: open, held since 1.0.1*. Rest the
+mouse on the footer's stage chip, ask **Why is this on?**, or open the phone's
+Run page for the same words. With no cue named, someone moved it by hand or
+it is still moving.
+
+**Before it moves.** When the next GO, or a cue you loaded, would move one,
+**NEXT** says so first: *moves Main drape: open to closed*. A jump or a Back
+puts it where the list would have it by then; *Back moves …* is on the
+machinery line and on the Back button's hover.
+
 **The guess.** Absent from the show file, it is worked out from the
 definition (its maker and model too), the fixture's name and the plot
 symbol, so a show from before this loads and plays as it did — apart
@@ -1296,7 +1328,8 @@ picked in **Behaves as**:
   armed**); arming then fires nothing until the next cue is reached.
 
 Every step closes what the step before let fire, at once; a GO in
-**Blind** lets nothing fire. A GO onto the cue that is already playing
+**Blind** lets nothing fire, and a hazard that is on goes off as Blind
+begins. A GO onto the cue that is already playing
 (a re-GO) is no new step: the cue keeps what it was first reached with,
 so a hold pressed since fires nothing until the next cue.
 
@@ -1612,7 +1645,7 @@ A spotter other than the Board operator holds and arms from **their
 phone** over the show Wi-Fi. They open **this computer's address/spotter**
 on their phone (web access on and reachable from the network:
 **Connections ▸ Devices ▸ Show control &amp; sync ▸ Web access**, as for
-the Run page; the show's PIN when it has one), pick their name, and see:
+the Run page; the show needs a PIN, and they type it), pick their name, and see:
 
 - **The call** for their own hazards, large: **STANDBY** (amber), **READY**
   (green), **GO** (red, firing now), **REFUSED**, **CUT**, with the words
@@ -1659,8 +1692,9 @@ itself is stuck, not the phone. One phone holds (and arms for) a spotter at a
 time: a second phone on the same spotter only watches (**Held on another
 phone**). The call, REFUSED (held before the call), the span, **Spotter
 may resume** and the Burst limit work for each spotter exactly as for
-the Hazard hold. Show Review warns when a spotter's phone holds a hazard
-and the show has no PIN (anyone on the Wi-Fi could hold it): give the
+the Hazard hold. **In a show with no PIN no phone holds or arms**, since
+anyone on the Wi-Fi could be that phone: the page says **NO PIN SET**, its
+**KILL** still works, and Show Review lists the hazard as an error. Give the
 show a PIN in Show Settings. Changing the PIN locks every phone again
 and lets its hold and arm go. A changed spotter list, Kill, the emergency
 stop and every disarm want each phone lifted before its next press
@@ -1735,8 +1769,8 @@ left*, added to the CO₂ cue; never Art-Net 0:0:0):
     the Stage left phone*.
 14. Open **Show Review**. Expected: no FIX-22 error for *CO2 jet* or
     *Flame left*. Clear the show PIN in Show Settings and review again.
-    Expected: a FIX-22 warning that they are held from a spotter's phone
-    with no PIN. Untick every chip on *Flame left*: Show Review errors
+    Expected: a FIX-22 error that they are held from a spotter's phone
+    with no PIN, and phone 1 reads **NO PIN SET**. Untick every chip on *Flame left*: Show Review errors
     **it has no spotter: it never fires**.
 15. Show network when there (board Q437). Unplug this computer from the
     show network so it is on the house Wi-Fi only, open
@@ -1922,7 +1956,7 @@ A place leaves out only what makes no sense there:
 
 - **The Fixtures tab** adds on top: **Test Fixture…** (one fixture; on a
   group or several it is greyed and its tip says to pick one), Reset (one
-  fixture), a **Group** submenu (Add to Group ▸, Remove from Group, Rebuild
+  fixture), a **Group** submenu (Create Fixture Group from Selection…, Add to Group ▸, Remove from Group, Rebuild
   Composite from Members), **Fixture Setup ▸** (Definition & Mode…, Change
   Definition…, Edit Fixture Definition…, Plot Symbol ▸, Power ▸,
   Channel Behaviour & Modifiers…). **Return to Inventory…** sits next to

@@ -18,12 +18,14 @@
 */
 
 #include <QTemporaryDir>
+#include <QTextTable>
 #include <QTextBrowser>
 #include <QPushButton>
 #include <QToolButton>
 #include <QComboBox>
 #include <QMenu>
 #include <QtTest>
+#include <cmath>
 
 #include "showtreecontroller.h"
 #include "showtreemodel.h"
@@ -117,6 +119,81 @@ void CueSheetDialog_Test::theNotesColumnHoldsEveryNotesPaneEntry()
             QTest::qWait(100);
             QVERIFY(dlg.grab().save(QString("%1/cuesheet-%2x%3.png").arg(dir).arg(sz.width()).arg(sz.height())));
         }
+}
+
+/* The sheet's shaded cells (column headings, song rows) are light in every
+   theme, so their text is dark in every theme: the dark theme's own text
+   colour on them could not be read (0.6.0). */
+void CueSheetDialog_Test::shadedCellsReadInTheDarkTheme()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->productions().first().lists.first().id;
+    QVERIFY(st->addSection(list, "Everybody Scream") != invalidId());
+
+    CueSheetDialog dlg(m_doc, m_prod);
+    QPalette dark = dlg.palette();
+    dark.setColor(QPalette::Window, QColor(50, 50, 50));
+    dark.setColor(QPalette::WindowText, QColor(240, 240, 240));
+    dark.setColor(QPalette::Base, QColor(30, 30, 30));
+    dark.setColor(QPalette::Text, QColor(240, 240, 240));
+    dark.setColor(QPalette::Button, QColor(60, 60, 60));
+    dark.setColor(QPalette::ButtonText, QColor(240, 240, 240));
+    dlg.setPalette(dark);
+    QTextBrowser *view = dlg.findChild<QTextBrowser *>("cueSheetView");
+    QVERIFY(view != nullptr);
+    view->setPalette(dark);
+
+    // QLC_SHOT_DIR: both sheets, dark.
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!dir.isEmpty())
+        for (const auto page : { CueSheetDialog::CueSheetPage, CueSheetDialog::TrackingPage })
+        {
+            dlg.setPage(page);
+            dlg.resize(1024, 640);
+            dlg.show();
+            QTest::qWait(100);
+            QVERIFY(dlg.grab().save(QString("%1/cuesheet-dark-%2.png").arg(dir).arg(int(page))));
+        }
+
+    auto luminance = [](const QColor &c) {
+        auto lin = [](double v) { return v <= 0.03928 ? v / 12.92 : std::pow((v + 0.055) / 1.055, 2.4); };
+        return 0.2126 * lin(c.redF()) + 0.7152 * lin(c.greenF()) + 0.0722 * lin(c.blueF());
+    };
+    for (const auto page : { CueSheetDialog::CueSheetPage, CueSheetDialog::TrackingPage })
+    {
+        dlg.setPage(page);
+        QStringList shaded;
+        for (QTextFrame *frame : view->document()->rootFrame()->childFrames())
+        {
+            QTextTable *table = qobject_cast<QTextTable *>(frame);
+            if (table == nullptr)
+                continue;
+            for (int r = 0; r < table->rows(); ++r)
+                for (int c = 0; c < table->columns(); ++c)
+                {
+                    const QTextTableCell cell = table->cellAt(r, c);
+                    if (cell.column() != c || cell.format().background().style() == Qt::NoBrush)
+                        continue;
+                    const QColor back = cell.format().background().color();
+                    for (auto b = cell.begin(); !b.atEnd(); ++b)
+                        for (auto f = b.currentBlock().begin(); !f.atEnd(); ++f)
+                        {
+                            const QTextCharFormat fmt = f.fragment().charFormat();
+                            const QColor fore = fmt.hasProperty(QTextFormat::ForegroundBrush)
+                                                    ? fmt.foreground().color() : dark.color(QPalette::Text);
+                            const double x = luminance(fore), y = luminance(back);
+                            const double contrast = (qMax(x, y) + 0.05) / (qMin(x, y) + 0.05);
+                            QVERIFY2(contrast >= 4.5, qPrintable(QStringLiteral("%1: %2 on %3 is %4:1")
+                                .arg(f.fragment().text(), fore.name(), back.name()).arg(contrast, 0, 'f', 1)));
+                            shaded << f.fragment().text();
+                        }
+                }
+        }
+        // The headings, and on the cue sheet the song's row.
+        QVERIFY(shaded.contains(page == CueSheetDialog::CueSheetPage ? QString("Fade in") : QString("Layer")));
+        if (page == CueSheetDialog::CueSheetPage)
+            QVERIFY2(shaded.join(", ").contains("Everybody Scream"), qPrintable(shaded.join(", ")));
+    }
 }
 
 void CueSheetDialog_Test::savesWhatIsShown()

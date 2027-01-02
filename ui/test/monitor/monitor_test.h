@@ -73,6 +73,7 @@ private slots:
      *  their layer, with a menu and properties, and in Plot layers with
      *  their own eye and lock. */
     void stagePiecesAreObjectsOnThePlot();
+    void showingAStageLineIsAnUndoStep();
     /** Q147: their positions are entered and read in the show's unit. */
     void stagePiecePositionsFollowTheShowsUnit();
     /** Q147 regression: a riser at the deck's front is never moved by the
@@ -192,6 +193,9 @@ private slots:
     /** Locate, Identify, Reset on Find it under DMX on Fixture; no DMX
      *  Controls tab; Height offset on Place, Laser class on Fixture. */
     void fixturePropertiesFindItIsUnderDmx();
+    void fixturePropertiesIdentifyAndResetSayTheyRun();
+    void returnAfterIdentifyNeverResetsTheLight();
+    void returnAfterLocateNeverResetsTheLight();
     /** A WLED's string of LEDs shows what a string has, none of a hung
      *  light's aim rows; a mover keeps them (shots with QLC_SHOT_DIR). */
     void aWledStringIsNotAimedInFixtureProperties();
@@ -274,6 +278,7 @@ private slots:
     void aBarHungOnATrussShinesOutOfItsFace();
     void aLanternHangsOffATowerAndGlowsAllRound();
     void aWledLanternShowsItsEffectLedByLed();
+    void pixelPropsRunTheirEffectsOnTheGuiThread();
     void aFrozenWledLanternStopsOnItsFrame();
     void aSockedTrussGlowsWithTheBarsInsideIt();
     void aTowerWearsItsFacesPlainOrPrinted();
@@ -487,6 +492,7 @@ private slots:
 
     /** The Studio's Inventory panel lists staged fixtures that are not on the plot yet. */
     void inventoryPanelListsEveryFixtureNotOnThePlot();
+    void theInventoryFollowsThePlotBeingRefilled();
     /** Dragging a staged fixture onto the plot places it where it was dropped. */
     void droppingAnInventoryFixtureOnThePlotPlacesIt();
     /** ...and dropping it onto a truss mounts it there, as a dragged fixture would. */
@@ -560,6 +566,7 @@ private slots:
     void theTrussEditorsMenusOfferAddBar();
     void draggingATargetAnnouncesTheMove();
     void draggingATargetInABlockingLeavesDefault();
+    void aFlownTargetGoesWhereItIsDropped();
     void aDropThatRedrawsThePlotMovesEveryTarget();
     void aMoverOnATopFaceStandsUpOrHangsDown();
     void aFixtureCanBeRaisedOntoATowersTopCap();
@@ -649,6 +656,7 @@ private slots:
      *  under them is more easily clickable." Same screen size at any zoom,
      *  still centred on its structure. */
     void aCountBubbleKeepsItsScreenSizeWhenZoomed();
+    void zoomedInAFountainShowsItsLights();
     void oneUndoPutsBackAWholeMixedDrag();
     /** Two locks: an object's own (held, still selectable) and its layer's
      *  (everything on it, unselectable); the menu offers both, a power
@@ -1007,6 +1015,9 @@ private slots:
     /** Edit Plot's lock refuses a drag of a placed fixture or truss; off,
      *  the same drag moves them */
     void aLockedPlotRefusesADrag();
+    void aSlippedClickMovesNothing();
+    void undoPutsADraggedLightBackInEveryView_data();
+    void undoPutsADraggedLightBackInEveryView();
     /** A drag on anything held still -- the plot locked, or its layer --
      *  moves, hides, deletes and stores nothing, in plan or elevation: a
      *  locked riser in a tight deck used to be snapped, pushed off its
@@ -1037,6 +1048,7 @@ private slots:
     /** Picked on the plot, picked in Plot layers: one row per object (where
      *  it is, not each fixture group listing it besides), only the branches
      *  holding them opened, the first scrolled into view */
+    void closedRowsInLayersStayClosed();
     void plotSelectionOpensOnlyItsBranchesInLayers();
     /** Plot layers' "Selected only" (off by default): the selection and
      *  what holds it, following the plot */
@@ -1132,6 +1144,7 @@ private slots:
     void shiftAddsAndALockHoldsInTheOneRule();
     void groupingOrLayeringOneMemberLeavesItsGroup();
     void aBuiltAssemblySelectsAndMovesWhole();
+    void aRowInAnAssemblyPicksOnlyItself();
     void aRightClickActsOnTheWholeSelection();
     void targetsDuplicateAndCopyPaste();
 

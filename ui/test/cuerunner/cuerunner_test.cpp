@@ -31,11 +31,13 @@
 #include <QSpinBox>
 #include <QLineEdit>
 #include <QShortcut>
+#include <QWindow>
 #include <QTabWidget>
 #include <QBuffer>
 #include <QFile>
 #include <QDir>
 #include <QScopeGuard>
+#include <QApplication>
 #include <QHeaderView>
 #include <QtMath>
 #include <QtTest>
@@ -1352,6 +1354,42 @@ void CueRunner_Test::theCueOnStageDeletedIsSaidHeldUntilGo()
     QCOMPARE(int(v[0]), 255);
 }
 
+void CueRunner_Test::aCurtainIsSaidHeldAndWarnedOf()
+{
+    // B is a traveller: cue 2 opens it (its first sub-cue all the way), and
+    // cue 3 tracks it half open.
+    m_doc->fixture(m_fixtures[1])->setStageLook(Fixture::CurtainLook);
+    show();
+    CueRunner runner(m_doc, CueRunner::Full);
+    CueRunner panel(m_doc, CueRunner::Compact);
+    QToolButton *go = runner.findChild<QToolButton *>("crGo");
+    QToolButton *back = runner.findChild<QToolButton *>("crBack");
+    const QString plainTip = back->toolTip();
+
+    go->click();
+    settle();
+    runner.refresh();
+    panel.refresh();
+    QCOMPARE(runner.machinesText(), QString("Dim 2: closed"));
+    const QString warned = "NEXT 2 Two — moves Dim 2: closed to open · A → Full; B in → Full";
+    QCOMPARE(runner.nextText(), warned);
+    QCOMPARE(panel.nextText(), warned);
+    QCOMPARE(back->toolTip(), plainTip);
+
+    go->click();
+    settle();
+    runner.refresh();
+    const QString shuts = "Back moves Dim 2: open to closed";
+    QCOMPARE(runner.machinesText(), "Dim 2: open, set in this cue · " + shuts);
+    QCOMPARE(back->toolTip(), plainTip + "\n" + shuts);
+    QCOMPARE(runner.nextText(), QString("NEXT 3 Three — moves Dim 2: open to 50% open · B → Half"));
+
+    go->click();
+    settle();
+    runner.refresh();
+    QVERIFY2(runner.machinesText().startsWith("Dim 2: 50% open"), qPrintable(runner.machinesText()));
+}
+
 void CueRunner_Test::goSubGoBackAndWhatChanges()
 {
     show();
@@ -1758,23 +1796,37 @@ void CueRunner_Test::aHeldSpaceIsOneGo()
     QVERIFY(space != nullptr);
     QVERIFY(!space->autoRepeat());
 
-    // In the cue box, Space is GO; its repeats are not.
+    // In the cue box, Space is no GO (the owner, 2026-12-22), nor are its
+    // repeats, and no space is typed.
     QLineEdit *box = runner.loadCueEdit();
     QVERIFY(box != nullptr);
     box->setFocus();
     QTest::keyClick(box, Qt::Key_Space);
-    settle();
-    QCOMPARE(ch->currentStepIndex(), 0);
     for (int i = 0; i < 3; ++i)
     {
         QKeyEvent repeat(QEvent::KeyPress, Qt::Key_Space, Qt::NoModifier, QStringLiteral(" "), true);
         QApplication::sendEvent(box, &repeat);
     }
     settle();
-    QCOMPARE(ch->currentStepIndex(), 0);
+    QCOMPARE(ch->currentStepIndex(), -1);
     QVERIFY(box->text().isEmpty());         // and no spaces typed into the box
+
+    // On the list, Space held down (a press, the system's repeats, a
+    // release, through the window as a keyboard sends them) is one GO.
+    QTreeWidget *tree = runner.cueTree();
+    QVERIFY(tree != nullptr);
+    tree->setFocus();
+    QWindow *win = runner.windowHandle();
+    QVERIFY(win != nullptr);
+    QTest::simulateEvent(win, true, Qt::Key_Space, Qt::NoModifier, QStringLiteral(" "), false, 1);
+    for (int i = 0; i < 3; ++i)
+        QTest::simulateEvent(win, true, Qt::Key_Space, Qt::NoModifier, QStringLiteral(" "), true, 1);
+    QTest::simulateEvent(win, false, Qt::Key_Space, Qt::NoModifier, QStringLiteral(" "), false, 1);
+    settle();
+    QCOMPARE(ch->currentStepIndex(), 0);
     // Let go and press again: the next cue.
-    QTest::keyClick(box, Qt::Key_Space);
+    QTest::simulateEvent(win, true, Qt::Key_Space, Qt::NoModifier, QStringLiteral(" "), false, 1);
+    QTest::simulateEvent(win, false, Qt::Key_Space, Qt::NoModifier, QStringLiteral(" "), false, 1);
     settle();
     QCOMPARE(ch->currentStepIndex(), 1);
     runner.stop();
@@ -1863,14 +1915,19 @@ void CueRunner_Test::aClickInOperateOnlyPicksTheCue()
     // Typing again: the hint is back.
     QTest::keyClicks(box, "3");
     QCOMPARE(box->placeholderText(), QString("Cue #"));
-    // Esc clears; Space in the box is still GO.
+    // Esc clears; Space in the box is no GO (the owner, 2026-12-22): the
+    // cue loaded stays on standby, nothing plays.
     QTest::keyClick(box, Qt::Key_Escape);
     QVERIFY(box->text().isEmpty());
     box->setFocus();
+    const int stepBefore = ch->currentStepIndex();
+    const int subBefore = ch->currentSubCueIndex();
     QTest::keyClick(box, Qt::Key_Space);
     settle();
-    QCOMPARE(ch->currentStepIndex(), 1);
-    QCOMPARE(ch->currentSubCueIndex(), 1);
+    QCOMPARE(ch->currentStepIndex(), stepBefore);
+    QCOMPARE(ch->currentSubCueIndex(), subBefore);
+    QCOMPARE(sc->loadedStep(ch->id()), 1);
+    QVERIFY(box->text().isEmpty());
 
     // Back in Design a click loads at once, as before.
     m_doc->setMode(Doc::Design);
@@ -1878,6 +1935,193 @@ void CueRunner_Test::aClickInOperateOnlyPicksTheCue()
     QCOMPARE(sc->loadedStep(ch->id()), 2);
     runner.stop();
     runner.hide();
+}
+
+/* The owner, 2026-12-30: a letter typed in Run jumped to the cue that starts
+   with it (Qt's type-ahead), so Enter or Load then took a cue nobody picked.
+   No letter moves the pick, in any mode, on any runner. */
+void CueRunner_Test::aLetterNeverMovesThePick_data()
+{
+    QTest::addColumn<int>("size");
+    QTest::addColumn<bool>("operate");
+    QTest::newRow("Run, Design") << int(CueRunner::Full) << false;
+    QTest::newRow("Run, Operate") << int(CueRunner::Full) << true;
+    QTest::newRow("VC list, Design") << int(CueRunner::List) << false;
+    QTest::newRow("VC list, Operate") << int(CueRunner::List) << true;
+}
+
+void CueRunner_Test::aLetterNeverMovesThePick()
+{
+    QFETCH(int, size);
+    QFETCH(bool, operate);
+    show();
+    CueRunner runner(m_doc, CueRunner::Size(size));
+    runner.resize(1024, 640);
+    runner.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&runner));
+    runner.activateWindow();
+    m_doc->setMode(operate ? Doc::Operate : Doc::Design);
+    QTreeWidget *tree = runner.cueTree();
+    Chaser *ch = runner.chaser();
+    ShowControl *sc = m_doc->showControl();
+    runner.go();
+    settle();
+    clickRow(tree, rowFor(tree, "3"));
+    runner.refresh();
+    const int standby = sc->standbyStep(ch);
+    const int onStage = ch->currentStepIndex();
+
+    // Each letter a search of its own: Qt joins those typed close together.
+    const int interval = QApplication::keyboardInputInterval();
+    QApplication::setKeyboardInputInterval(0);
+    auto restore = qScopeGuard([interval]() { QApplication::setKeyboardInputInterval(interval); });
+    tree->setFocus();
+    // Whichever column was clicked: Qt looks in that one.
+    for (int column = 0; column < tree->columnCount(); ++column)
+    {
+        tree->setCurrentItem(rowFor(tree, "3"), column);
+        const Qt::KeyboardModifiers shift = column == 2 ? Qt::ShiftModifier : Qt::NoModifier;   // Name
+        for (int key = 0; key < (shift ? 52 : 26); ++key)
+        {
+            const char c = char('a' + key % 26);
+            QTest::keyClick(tree, c, key < 26 ? Qt::KeyboardModifiers(Qt::NoModifier) : shift, 2);
+            QVERIFY2(tree->currentItem() == rowFor(tree, "3") && runner.pickedRowCue() == "3",
+                     qPrintable(QString("'%1' on column %2 went to cue %3").arg(QLatin1Char(c)).arg(column)
+                                .arg(runner.pickedRowCue())));
+        }
+    }
+    QCOMPARE(sc->standbyStep(ch), standby);
+    QCOMPARE(ch->currentStepIndex(), onStage);
+    if (size != CueRunner::Full)
+        return;
+    QCOMPARE(runner.loadButton()->text(), QString("Load 3"));
+    QVERIFY(runner.loadCueEdit()->text().isEmpty());
+    // Enter takes the cue picked, and the arrows and a number still work.
+    QTest::keyClick(tree, Qt::Key_Return);
+    QCOMPARE(sc->loadedStep(ch->id()), 2);
+    QTest::keyClick(tree, Qt::Key_Up);
+    QVERIFY(runner.pickedRowCue() != QString("3"));
+    QTest::keyClicks(tree, "2");
+    QCOMPARE(runner.loadCueEdit()->text(), QString("2"));
+}
+
+/* The same for the box that says which list GO plays: a letter typed on it,
+   closed, went to the list that starts with it, at once. */
+void CueRunner_Test::aLetterNeverPicksAnotherList()
+{
+    show();
+    CueRunner runner(m_doc, CueRunner::Full);
+    runner.resize(1024, 640);
+    runner.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&runner));
+    runner.activateWindow();
+    m_doc->setMode(Doc::Operate);
+    QComboBox *follow = runner.findChild<QComboBox *>("crFollow");
+    QVERIFY(follow != nullptr);
+    QVERIFY(follow->isVisible());
+    QCOMPARE(follow->currentIndex(), 0);
+    QSignalSpy changed(&runner, &CueRunner::followChanged);
+    follow->setFocus();
+    for (int i = 0; i < follow->count(); ++i)
+        QTest::keyClicks(follow, follow->itemText(i).remove(QLatin1Char(' ')));     // Space is GO in Run
+    QCOMPARE(follow->currentIndex(), 0);
+    QCOMPARE(changed.count(), 0);
+    QCOMPARE(runner.follow(), invalidId());
+    // The mouse still picks one.
+    emit follow->activated(1);
+    QCOMPARE(changed.count(), 1);
+}
+
+/* The box keeps the keyboard after a pick: Down, meant for the cues, then put
+   GO on another list (the keyboard check, 2026-12-30). Those keys are the cue
+   list's; the box is still opened from the keyboard. */
+void CueRunner_Test::noKeyOnTheClosedBoxPicksAnotherList_data()
+{
+    QTest::addColumn<int>("size");
+    QTest::addColumn<bool>("operate");
+    QTest::newRow("Run, Design") << int(CueRunner::Full) << false;
+    QTest::newRow("Run, Operate") << int(CueRunner::Full) << true;
+    QTest::newRow("VC list, Operate") << int(CueRunner::List) << true;
+}
+
+void CueRunner_Test::noKeyOnTheClosedBoxPicksAnotherList()
+{
+    QFETCH(int, size);
+    QFETCH(bool, operate);
+    const QList<quint32> ids = show();
+    CueRunner runner(m_doc, CueRunner::Size(size));
+    runner.resize(1024, 640);
+    runner.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&runner));
+    runner.activateWindow();
+    m_doc->setMode(operate ? Doc::Operate : Doc::Design);
+    QComboBox *follow = runner.findChild<QComboBox *>("crFollow");
+    QVERIFY(follow != nullptr);
+    // The middle of three, so there is one to go to either way.
+    runner.setFollow(ids[0]);
+    runner.refresh();
+    QCOMPARE(follow->currentIndex(), 1);
+    QCOMPARE(follow->count(), 3);
+    m_doc->resetModified();
+    QSignalSpy changed(&runner, &CueRunner::followChanged);
+    for (Qt::Key key : { Qt::Key_Down, Qt::Key_Up, Qt::Key_End, Qt::Key_Home, Qt::Key_PageDown, Qt::Key_PageUp })
+        for (Qt::KeyboardModifiers mods : { Qt::KeyboardModifiers(Qt::NoModifier),
+                                            Qt::KeyboardModifiers(Qt::ShiftModifier) })
+        {
+            follow->setFocus();
+            QTest::keyClick(follow, key, mods);
+            QVERIFY2(follow->currentIndex() == 1 && changed.isEmpty() && runner.follow() == ids[0],
+                     qPrintable(QKeySequence(int(mods) | key).toString()));
+        }
+    QVERIFY(!m_doc->isModified());
+
+    // They move the cue picked instead, and a number goes to the cue box.
+    QTreeWidget *tree = runner.cueTree();
+    clickRow(tree, rowFor(tree, "1"));
+    follow->setFocus();
+    QTest::keyClick(follow, Qt::Key_Down);
+    QVERIFY(tree->hasFocus());
+    QVERIFY(tree->currentItem() == rowFor(tree, "2"));
+    if (size == CueRunner::Full)
+    {
+        follow->setFocus();
+        QTest::keyClick(follow, Qt::Key_3);
+        QCOMPARE(runner.loadCueEdit()->text(), QString("3"));
+    }
+
+    // Opened from the keyboard, the arrows and Enter pick one.
+    follow->setFocus();
+    QTest::keyClick(follow, Qt::Key_Down, Qt::AltModifier);
+    QTRY_VERIFY(follow->view()->isVisible());
+    QTest::keyClick(follow->view(), Qt::Key_Down);
+    QTest::keyClick(follow->view(), Qt::Key_Return);
+    QTRY_COMPARE(changed.count(), 1);
+    QCOMPARE(runner.follow(), ids[6]);
+}
+
+void CueRunner_Test::theWheelNeverPicksAnotherList()
+{
+    const QList<quint32> ids = show();
+    CueRunner runner(m_doc, CueRunner::Full);
+    runner.resize(1024, 640);
+    runner.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&runner));
+    m_doc->setMode(Doc::Operate);
+    runner.setFollow(ids[0]);
+    runner.refresh();
+    QComboBox *follow = runner.findChild<QComboBox *>("crFollow");
+    QVERIFY(follow != nullptr);
+    QCOMPARE(follow->currentIndex(), 1);
+    QSignalSpy changed(&runner, &CueRunner::followChanged);
+    const QPointF at = follow->rect().center();
+    for (int notch : { 120, -120, -120 })
+    {
+        QWheelEvent ev(at, follow->mapToGlobal(at), QPoint(), QPoint(0, notch), Qt::NoButton, Qt::NoModifier,
+                       Qt::NoScrollPhase, false);
+        QApplication::sendEvent(follow, &ev);
+        QCOMPARE(follow->currentIndex(), 1);
+    }
+    QCOMPARE(changed.count(), 0);
 }
 
 /* Pictures (QLC_SHOT_DIR): the Run tab in Operate with a row picked and

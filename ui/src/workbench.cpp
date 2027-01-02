@@ -698,6 +698,7 @@ void Workbench::buildEditorPane()
         QVBoxLayout *sl = new QVBoxLayout(m_scenePage);
         sl->setContentsMargins(4, 4, 4, 4);
         m_sceneHeading = new QLabel(m_scenePage);
+        m_sceneHeading->setTextFormat(Qt::PlainText);
         m_sceneHeading->setObjectName(QStringLiteral("sceneHeading"));
         m_sceneHeading->setStyleSheet(QStringLiteral("QLabel { font-size: 13pt; font-weight: bold; }"));
         m_sceneHeading->setWordWrap(true);

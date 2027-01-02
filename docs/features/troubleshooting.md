@@ -218,8 +218,9 @@ and a graphics driver can't get it wrong. See [Keeping it quick](getting-started
 
 **I can't click a truss for the fixtures on it.** Show → untick
 **Fixtures on the Rig** to hide mounted fixtures while placing structures;
-crowded structures in Front/Side collapse their fixtures into a count
-badge you can click.
+a crowded structure shows a blue count in place of its fixtures. Zoom in
+(Shift and the wheel, or pinch) and each one with room to click is drawn;
+double-click the count to name the ones still hidden.
 
 ## Focusing
 

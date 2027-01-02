@@ -6,6 +6,8 @@ permalink: /class/0-3/
 nav_exclude: true
 search_exclude: true
 today: "Learn the parts of a look, take a look on our stage apart, and design one on paper."
+next: 0-4
+next_title: "Lesson 0.4: What the audience reads"
 words:
   - term: Front light (key) / fill
     means: "The main light on faces, from in front / softer light from the other side, so the shadows aren't black."

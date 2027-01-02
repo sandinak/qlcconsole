@@ -216,8 +216,9 @@ protected:
      * Helpers
      *********************************************************************/
 private:
-    /** Get the folder path based on current selection */
-    QString getSelectedFolderPath();
+    /** The folder a new function (or, @a forPalette, a new palette) goes in,
+     *  from what is selected; empty for its kind's heading */
+    QString getSelectedFolderPath(bool forPalette = false);
 
     /** Create a copy of the given function */
     void copyFunction(quint32 fid);

@@ -20,6 +20,7 @@
 #include <QtTest>
 
 #include <QSignalSpy>
+#include <QTreeView>
 #include "../../../engine/test/common/stdprelude.h"
 #define protected public
 #define private public
@@ -35,6 +36,7 @@
 #undef private
 
 #include <QBuffer>
+#include <QScopeGuard>
 #include <QXmlStreamWriter>
 #include <QXmlStreamReader>
 #include "fixture.h"
@@ -42,6 +44,9 @@
 #include "genericfader.h"
 #include "fadechannel.h"
 #include "mastertimer.h"
+#include "qlcfixturemode.h"
+#include "qlcfixturedef.h"
+#include "qlcchannel.h"
 #include "simpledeskengine_test.h"
 
 void SimpleDeskEngine_Test::init()
@@ -187,6 +192,87 @@ void SimpleDeskEngine_Test::aFixturePatchedUnderAHeldChannelLeavesOneChannel()
     write();
     QCOMPARE(channelsAt(40), 1);
     QCOMPARE(int(uni->preGMValue(40)), 170);
+}
+
+/* The last universe deleted with a level held on it, then the level let go
+   of; and on any universe but the first, a channel let go of goes back to
+   its light's own default. */
+void SimpleDeskEngine_Test::aUniverseDeletedUnderHeldLevels()
+{
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    QVERIFY(iom->addUniverse());
+    const int last = int(iom->universesCount()) - 1;
+    QVERIFY(last > 0);
+    auto took = qScopeGuard([&]() { while (int(iom->universesCount()) > last) iom->removeUniverse(int(iom->universesCount()) - 1); });
+    const uint at = uint(last) * 512 + 40;
+    auto out = [&](int address) { return int(iom->universes().at(last)->preGMValue(address)); };
+
+    QLCFixtureDef *def = new QLCFixtureDef();
+    auto freeDef = qScopeGuard([def]() { delete def; });
+    def->setManufacturer("Test"); def->setModel("Rests half way");
+    QLCChannel *zoom = new QLCChannel();
+    zoom->setName("Zoom"); zoom->setGroup(QLCChannel::Beam); zoom->setDefaultValue(77);
+    def->addChannel(zoom);
+    QLCFixtureMode *mode = new QLCFixtureMode(def);
+    mode->setName("1"); mode->insertChannel(zoom, 0);
+    def->addMode(mode);
+    Fixture *light = new Fixture(m_doc);
+    light->setName("Zoom");
+    light->setFixtureDefinition(def, mode);
+    light->setUniverse(quint32(last));
+    light->setAddress(40);
+    QVERIFY(m_doc->addFixture(light));
+    auto gone = qScopeGuard([this, light]() { m_doc->deleteFixture(light->id()); });
+
+    SimpleDeskEngine eng(m_doc);
+    auto write = [&]() {
+        QList<Universe *> ua = iom->claimUniverses();
+        eng.writeDMX(m_doc->masterTimer(), ua);
+        for (Universe *u : std::as_const(ua))
+            u->processFaders();
+        iom->releaseUniverses(false);
+    };
+    eng.setValue(at, 200);
+    write();
+    QCOMPARE(out(40), 200);
+    eng.resetChannel(at);
+    write();
+    QCOMPARE(out(40), 77);
+
+    // Deleted with a level held on it, and brought back: still held.
+    eng.setValue(at, 180);
+    write();
+    QVERIFY(iom->removeUniverse(last));
+    write();
+    QVERIFY(iom->addUniverse());
+    write();
+    QCOMPARE(out(40), 180);
+
+    // Deleted, then let go of: no crash.
+    QVERIFY(iom->removeUniverse(last));
+    eng.resetChannel(at);
+    write();
+    QVERIFY(!eng.hasChannel(at));
+}
+
+/* Closed while it shows: its cue list goes on being asked for rows as the
+   window hides, after the engine and its cue stacks are gone (it crashed
+   on Windows). */
+void SimpleDeskEngine_Test::theCueListLetsGoBeforeTheEngine()
+{
+    VirtualConsole *vc = new VirtualConsole(nullptr, m_doc);
+    auto dropVc = qScopeGuard([vc]() { delete vc; });
+    SimpleDesk *desk = new SimpleDesk(nullptr, m_doc);
+    desk->show();
+    CueStack *cs = desk->m_engine->cueStack(desk->m_selectedPlayback);
+    cs->appendCue(Cue(QStringLiteral("One")));
+    QAbstractItemModel *list = desk->m_cueStackView->model();
+    QCOMPARE(list->rowCount(), 1);
+    bool empty = false, emptyInTime = false;
+    connect(list, &QAbstractItemModel::rowsRemoved, this, [&empty]() { empty = true; });
+    connect(desk->m_engine, &QObject::destroyed, this, [&]() { emptyInTime = empty; });
+    delete desk;
+    QVERIFY(emptyInTime);
 }
 
 QTEST_MAIN(SimpleDeskEngine_Test)

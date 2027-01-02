@@ -35,6 +35,7 @@ private slots:
     /** A definition not on this computer: the fixture stands in as a dimmer
      *  but saves as what it is; and the show cache keeps definitions here. */
     void aMissingDefinitionIsKeptNotLostOnSave();
+    void channelSettingsFollowANewDefinition();
     void theShowCacheKeepsDefinitionsOnThisComputer();
 
     void id();
@@ -63,6 +64,7 @@ private slots:
     void loadWrongAddress();
     void loadWrongUniverse();
     void loadMoreChannelsThanAUniverse();
+    void loadChannelsNoFixtureHas();
     void loadWrongID();
     void loader();
     void save();

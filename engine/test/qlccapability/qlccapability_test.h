@@ -41,6 +41,8 @@ private slots:
     void alias();
     void overlaps();
     void copy();
+    void strobeByPresetOrName_data();
+    void strobeByPresetOrName();
 
     void load();
     void loadWrongRoot();

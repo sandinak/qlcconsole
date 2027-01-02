@@ -19,9 +19,15 @@
 
 #include <alsa/asoundlib.h>
 #include <QDebug>
+#include <QMutex>
 
 #include "alsamidioutputdevice.h"
 #include "midiprotocol.h"
+
+/** Every device writes into the one sequencer handle's buffer, which ALSA
+    doesn't lock: levels from the universes' threads, a board's lights and
+    SysEx from the main one. One of them at a time. */
+static QMutex s_sending;
 
 /****************************************************************************
  * AlsaMidiOutputDevice
@@ -122,6 +128,7 @@ void AlsaMidiOutputDevice::writeUniverse(const QByteArray& universe)
         return;
 
     // Setup a common event structure for all values
+    QMutexLocker locker(&s_sending);
     snd_seq_event_t ev;
     snd_seq_ev_clear(&ev);
     snd_seq_ev_set_dest(&ev, m_receiver_address->client, m_receiver_address->port);
@@ -184,6 +191,7 @@ void AlsaMidiOutputDevice::writeFeedback(uchar cmd, uchar data1, uchar data2)
         return;
 
     // Setup a common event structure for all values
+    QMutexLocker locker(&s_sending);
     snd_seq_event_t ev;
     snd_seq_ev_clear(&ev);
     snd_seq_ev_set_dest(&ev, m_receiver_address->client, m_receiver_address->port);
@@ -250,6 +258,7 @@ void AlsaMidiOutputDevice::writeSysEx(QByteArray message)
     if (isOpen() == false)
         return;
 
+    QMutexLocker locker(&s_sending);
     snd_seq_event_t ev;
     snd_seq_ev_clear(&ev);
     snd_seq_ev_set_dest(&ev, m_receiver_address->client, m_receiver_address->port);

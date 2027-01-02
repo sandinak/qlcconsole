@@ -34,6 +34,16 @@ private slots:
     /** A new show's follow-spot cue starts on its own subject, not where
      *  the last show's beam was left (Hold Last Position is per show). */
     void aNewShowsFollowSpotStartsOnItsOwnSubject();
+    /** Flying a spot never writes where the show has its subject: not in
+     *  the cue it is flown in, not in the ones after. */
+    void flyingASpotNeverWritesTheShow_data();
+    void flyingASpotNeverWritesTheShow();
+    void aRecordedMoveOutlivesTheFollowSpotBefore_data();
+    void aRecordedMoveOutlivesTheFollowSpotBefore();
+    void aFlownSubjectGoesWhereTheNextCuePutsIt();
+    void aFlownSubjectCarriesOnWhereNoCueMovesIt();
+    void anEditOfItsPlaceEndsAFlight();
+    void anUndoOnThePlotLeavesAFlight();
     void blockingSurvivesSaveAndLoad();
     void anOldShowLoadsWithDefaultAndPlaysTheSame();
     void showReviewSaysWhenABlockingIsOutOfReach();

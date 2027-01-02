@@ -331,7 +331,7 @@ void RGBMatrixEditor::fillFixtureGroupCombo()
     m_fixtureGroupCombo->clear();
     m_fixtureGroupCombo->addItem(tr("None"));
 
-    QListIterator <FixtureGroup*> it(m_doc->fixtureGroups());
+    QListIterator <FixtureGroup*> it(m_doc->fixtureGroupsByName());
     while (it.hasNext() == true)
     {
         FixtureGroup* grp(it.next());
@@ -881,7 +881,7 @@ void RGBMatrixEditor::slotFixtureGroupActivated(int index)
     {
         m_matrix->setFixtureGroup(FixtureGroup::invalidId());
         m_previewTimer->stop();
-        m_scene->clear();
+        createPreviewItems();   // its dots go with it: the scene alone cleared left them to be freed twice
     }
 }
 

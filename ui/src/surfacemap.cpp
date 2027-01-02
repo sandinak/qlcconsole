@@ -42,9 +42,11 @@
 #include <QPainter>
 #include <QToolTip>
 #include <QLabel>
+#include <QApplication>
 #include <QTimer>
 #include <QFrame>
 
+#include "sortmemory.h"
 #include "surfacemap.h"
 #include "surfacelamps.h"
 #include "flowlayout.h"
@@ -1819,6 +1821,8 @@ SurfaceControlTable::SurfaceControlTable(SurfaceMapView *view, QWidget *parent)
         if (!m_syncing)
             m_sorted = m_table->horizontalHeader()->sortIndicatorSection() >= 0;
     });
+    // ... and from one start to the next; the board's own order until one is picked.
+    SortMemory::remember(m_table->horizontalHeader(), QStringLiteral("controlMap"));
     connect(m_table, &QTableWidget::itemSelectionChanged, this, &SurfaceControlTable::rowSelected);
     connect(m_view, &SurfaceMapView::refreshed, this, &SurfaceControlTable::rebuild);
     connect(m_view, &SurfaceMapView::selectionChanged, this, &SurfaceControlTable::selectionFromMap);
@@ -2248,8 +2252,34 @@ QWidget *SurfaceMaps::buildBlock(quint32 universe, const SurfaceLayout &layout)
     return block;
 }
 
+bool SurfaceMaps::hasSomethingOpen() const
+{
+    for (QWidget *open : { QApplication::activeModalWidget(), QApplication::activePopupWidget() })
+        for (QWidget *w = open; w != nullptr; w = w->parentWidget())
+            if (m_parts.contains(w))
+                return true;
+    return false;
+}
+
 void SurfaceMaps::rebuild()
 {
+    /* A board pulled out while its Key Labels, or a menu or question of its
+       drawing, is open: that goes with the drawing, and the app crashed. The
+       boards are drawn again once it is shut. */
+    if (hasSomethingOpen())
+    {
+        m_rebuildQueued = true;
+        if (!m_rebuildWaits)
+        {
+            m_rebuildWaits = true;
+            QTimer::singleShot(200, this, [this]() {
+                m_rebuildWaits = false;
+                if (m_rebuildQueued)
+                    rebuild();
+            });
+        }
+        return;
+    }
     m_rebuildQueued = false;
     for (QWidget *w : std::as_const(m_parts))
         w->deleteLater();

@@ -43,6 +43,7 @@ GenericFader::GenericFader(QObject *parent)
 {
     m_previewGate = creationGate() != nullptr ? *creationGate() : PreviewGate();
     m_gateStamp = creationStamp() != nullptr ? *creationStamp() : StampGate();
+    m_rehearsalGate = creationRehearsal() != nullptr ? *creationRehearsal() : PreviewGate();
 }
 
 /* The faders made on this thread follow this gate (CreationScope). A plain
@@ -50,6 +51,7 @@ GenericFader::GenericFader(QObject *parent)
    thread_local member is refused by MSVC and misbehaves under MinGW. */
 static thread_local const GenericFader::PreviewGate *t_creationGate = nullptr;
 static thread_local const GenericFader::StampGate *t_creationStamp = nullptr;
+static thread_local const GenericFader::PreviewGate *t_creationRehearsal = nullptr;
 static thread_local quint32 t_creationFunction = 0xFFFFFFFF;
 /* Show only's stamps: one counter that only grows (S0). A session starts
    at a stamp of its own. 32 bits: a stamp per operator action or control
@@ -135,14 +137,29 @@ GenericFader::StampGate GenericFader::creationStampOf(quint32 functionId)
     return *t_creationStamp;
 }
 
-GenericFader::CreationScope::CreationScope(const PreviewGate *gate, const StampGate *stamp, quint32 functionId)
+const GenericFader::PreviewGate *GenericFader::creationRehearsal()
+{
+    return t_creationRehearsal;
+}
+
+GenericFader::PreviewGate GenericFader::creationRehearsalOf(quint32 functionId)
+{
+    if (t_creationRehearsal == nullptr || t_creationFunction != functionId)
+        return PreviewGate();
+    return *t_creationRehearsal;
+}
+
+GenericFader::CreationScope::CreationScope(const PreviewGate *gate, const StampGate *stamp, quint32 functionId,
+                                           const PreviewGate *rehearsal)
     : m_previousGate(t_creationGate)
     , m_previousStamp(t_creationStamp)
     , m_previousFunction(t_creationFunction)
+    , m_previousRehearsal(t_creationRehearsal)
 {
     t_creationGate = gate;
     t_creationStamp = stamp;
     t_creationFunction = functionId;
+    t_creationRehearsal = rehearsal;
 }
 
 GenericFader::CreationScope::~CreationScope()
@@ -150,6 +167,7 @@ GenericFader::CreationScope::~CreationScope()
     t_creationGate = m_previousGate;
     t_creationStamp = m_previousStamp;
     t_creationFunction = m_previousFunction;
+    t_creationRehearsal = m_previousRehearsal;
 }
 
 GenericFader::~GenericFader()
@@ -330,12 +348,12 @@ void GenericFader::setChannelsFlag(int flag, bool on)
 
 bool GenericFader::deleteRequested()
 {
-    return m_deleteRequest;
+    return m_deleteRequest.load(std::memory_order_acquire);
 }
 
 void GenericFader::requestDelete()
 {
-    m_deleteRequest = true;
+    m_deleteRequest.store(true, std::memory_order_release);
 }
 
 GenericFader::ChannelRef GenericFader::getChannelFader(const Doc *doc, Universe *universe, quint32 fixtureID, quint32 channel)
@@ -603,6 +621,14 @@ void GenericFader::write(Universe *universe)
                 else
                     universe->write(address + i, b, true);
             }
+            /* An edit preview stopped while it still wins on stage (Fade and
+               stop, STOP ALL in Design): gone once it is out. Kept, its zero
+               stayed over everything and the next GO was dark. */
+            if (edit && m_fadeOut && fc.isReady())
+            {
+                universe->noteLetGo(int(address), channelCount, m_token);
+                it.remove();
+            }
             continue;
         }
         else if (flags & FadeChannel::Relative)
@@ -697,12 +723,12 @@ void GenericFader::setPaused(bool paused)
 
 bool GenericFader::isEnabled() const
 {
-    return m_enabled;
+    return m_enabled.load(std::memory_order_relaxed);
 }
 
 void GenericFader::setEnabled(bool enable)
 {
-    m_enabled = enable;
+    m_enabled.store(enable, std::memory_order_relaxed);
 }
 
 void GenericFader::startOverrideMix(uint fadeInMs)
@@ -753,7 +779,9 @@ void GenericFader::setFadeOut(bool enable, uint fadeTime)
     if (enable)
         m_paused = false;
 
-    if (fadeTime == 0)
+    // Out in no time is still out: each channel lands on the next frame. (It
+    // returned here with the fader kept and its levels up, until STOP ALL.)
+    if (enable == false && fadeTime == 0)
         return;
 
     std::lock_guard<ChannelsLock> l(m_channelsLock);
@@ -782,6 +810,8 @@ void GenericFader::setFadeOut(bool enable, uint fadeTime)
 void GenericFader::setFadeOut(bool enable, uint fadeTime, const QHash<quint32, uint> &channelFadeTimes)
 {
     m_fadeOut = enable;
+    if (enable)
+        m_paused = false;       // as above: stopped while paused
 
     std::lock_guard<ChannelsLock> l(m_channelsLock);
     QMutableHashIterator <quint32,FadeChannel> it(m_channels);

@@ -136,15 +136,12 @@ bool EffectScript::load(const QString &path)
     m_tickFn  = QJSValue();
     m_error.clear();
 
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly | QIODevice::Text))
+    const QString contents = EffectScriptCache::source(path, &m_error);
+    if (contents.isNull())
     {
-        qWarning() << "[EffectScript] Cannot open" << path;
-        m_error = QStringLiteral("its script cannot be opened");
+        qWarning() << "[EffectScript]" << path << m_error;
         return false;
     }
-    const QString contents = QString::fromUtf8(f.readAll());
-    f.close();
 
     // Its helper libraries first (effect.requires), into the same engine.
     const QRegularExpressionMatch req =
@@ -159,14 +156,14 @@ bool EffectScript::load(const QString &path)
             QString libPath = QFileInfo(path).dir().filePath(QStringLiteral("lib/") + lib);
             if (!QFileInfo::exists(libPath))
                 libPath = EffectScriptCache::systemScriptsDirectory().filePath(QStringLiteral("lib/") + lib);
-            QFile lf(libPath);
-            if (!lf.open(QIODevice::ReadOnly | QIODevice::Text))
+            const QString library = EffectScriptCache::source(libPath);
+            if (library.isNull())
             {
                 qWarning() << "[EffectScript]" << path << "needs" << lib << "-- not found";
                 m_error = QStringLiteral("it needs %1, which is not installed").arg(lib);
                 return false;
             }
-            const QJSValue done = m_engine.evaluate(QString::fromUtf8(lf.readAll()), libPath);
+            const QJSValue done = m_engine.evaluate(library, libPath);
             if (done.isError())
             {
                 qWarning() << "[EffectScript]" << libPath << "evaluate error:" << done.toString();

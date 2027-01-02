@@ -56,11 +56,25 @@ private slots:
     /* Malformed input */
     void shortCommandsDoNotCrash();
     void unknownWidgetIdsDoNotCrash();
+    /** What is no widget's number moves no widget, and a universe that is
+     *  not there resets nothing. */
+    void whatIsNotThereChangesNothing();
     void aMalformedUrlDoesNotAbort();
     /** The Pi's network page: an SSID or a password typed there is one
      *  nmcli argument, never split into several (red team, RC8 leftover). */
     void networkSettingsAreSingleArguments();
     void aHugeUploadIsRefusedEarly();
+    /** Only a show or a fixture sent in may be big, and all that is still
+     *  arriving has one limit together. */
+    void onlyAnUploadMayBeBig();
+    /** Refused while it still sends, it is heard out: the answer arrives and
+     *  the connection stays until it is done. One that never stops is cut. */
+    void aRefusedUploadHearsWhy();
+    /** A page that never finishes asking, or never takes its answer, is hung
+     *  up on; a slow upload and an open page are not. */
+    void aPageThatStallsIsHungUpOn();
+    void aMessageTooLongClosesThePage();
+    void connectionsHaveALimit();
     void shutdownWithALiveClientIsClean();
 
     /* RC8 */
@@ -68,9 +82,17 @@ private slots:
     void withoutAuthTheNetworkCanLookButNotTouch();
     void aRebindingNameIsNotThisComputer();
     void aFormOnAnotherSiteCannotLoadAProject();
+    /** A page under a name somebody else gave this computer is another
+     *  site's, whatever its Host says; this computer's own names are not. */
+    void aConsoleIsKnownByItsOwnNames();
     void theFirstAdminComesFromThisComputer();
     void itListensWhereItIsTold();
     void systemCommandsNeedAnAdmin();
+    /** An account deleted, or given another level or password: its open
+     *  pages lose what they could do at once, and close. */
+    void aChangedAccountsPagesClose();
+    void wrongPasswordsAreCounted();
+    void passwordsAreNotLogged();
     void uploadNamesAreSanitised();
 
     /* The password file and Basic authentication, WebAccessAuth on its own
@@ -164,6 +186,9 @@ private slots:
     void goFromThePageIsTheWebRoute();
     void remoteGoIsOffByDefault();
     void thePinIsAskedOncePerSession();
+    /** A page is asked for the PIN the show has now: one that got in before a
+     *  PIN was set, or with the PIN before, is asked again. */
+    void aNewPinIsAskedOfAPageThatWasIn();
     void tooManyWrongPinsLockTheGate();
     void stateReachesThePage();
     void holdAndResumeAreWebCommands();
@@ -279,6 +304,8 @@ private slots:
     void aQrPairsAPhoneToItsSpotterAlone();
     void aPhoneIsThereOnlyWhileItBeats();
     void webAccessGoneTakesItsPhonesWithIt();
+    /** In a show with no PIN no phone holds or arms; KILL works */
+    void noPinNoPhoneHoldsOrArms();
     void aPageWithoutThePinIsNoPhone();
     /** H2: with the show's phones on no phone picks by name (the names are
      *  not even sent), and with no PIN set none can hold, arm or kill,

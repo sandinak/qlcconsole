@@ -9,6 +9,8 @@ This script checks that every one of them:
   out of the site's navigation and search;
 - points only at pictures and show files that exist;
 - is linked from its teacher guide ("Give students: ...") with a QR code;
+- points to the next page (next: and next_title: in its front matter), so a
+  student working alone goes from Lesson 0.1 to the end without a teacher;
 - gives every "In the app" box (_includes/inapp.html) what it needs: what
   it's for, and a menu path or a shortcut.
 
@@ -51,6 +53,15 @@ def front_matter(text):
         if km:
             keys[km.group(1)] = km.group(2).strip().strip('"')
     return keys, text[m.end():]
+
+
+def broken_quotes(text):
+    """Front matter lines like key: "a "b" c": YAML refuses the whole block, and
+    the site is then built without the page."""
+    m = re.match(r"---\n(.*?)\n---\n", text, re.S)
+    return [line for line in (m.group(1).splitlines() if m else [])
+            if re.match(r'[a-z_]+:\s*"', line)
+            and not re.match(r'[a-z_]+:\s*"(?:[^"\\]|\\.)*"\s*(#.*)?$', line)]
 
 
 def words(text):
@@ -131,11 +142,15 @@ def main():
     make_qr = "--qr" in sys.argv
     problems = []
     seen = {}
+    following = {}
+    titles = {}
     pages = list(student_pages())
     for path in pages:
         rel = os.path.relpath(path, COURSE)
         text = open(path, encoding="utf-8").read()
         fm, body = front_matter(text)
+        for line in broken_quotes(text):
+            problems.append(f"{rel}: a quote inside quotes, so the site drops this page: {line}")
         link = fm.get("permalink", "")
         if fm.get("layout") != "student":
             problems.append(f"{rel}: layout is not 'student'")
@@ -144,6 +159,9 @@ def main():
         if link in seen:
             problems.append(f"{rel}: permalink {link} also used by {seen[link]}")
         seen[link] = rel
+        titles[slug(link)] = f"{fm.get('lesson', '')}: {fm.get('title', '')}"
+        if slug(link) not in NOT_LESSONS:
+            following[slug(link)] = (rel, fm.get("next", ""), fm.get("next_title", ""))
         for key in ("nav_exclude", "search_exclude"):
             if fm.get(key) != "true":
                 problems.append(f"{rel}: needs {key}: true")
@@ -185,6 +203,19 @@ def main():
             guide = os.path.join(os.path.dirname(path), "teacher-guide.md")
             if os.path.isfile(guide) and f"{SITE}{link}" not in open(guide, encoding="utf-8").read():
                 problems.append(f"{os.path.relpath(guide, COURSE)}: no 'Give students' link to {link}")
+
+    # One chain through every lesson, from 0-1 on.
+    here, walked = "0-1", []
+    while here in following and here not in walked:
+        walked.append(here)
+        rel, after, title = following[here]
+        if after and after not in following:
+            problems.append(f"{rel}: next: {after} is no lesson's page")
+        elif after and title.removesuffix(" (optional)") != titles[after]:
+            problems.append(f"{rel}: next_title is {title!r}, the page is {titles[after]!r}")
+        here = after
+    for name in sorted(set(following) - set(walked)):
+        problems.append(f"{following[name][0]}: no chain of next: leads here from Lesson 0.1")
 
     # The theme squeezes each page onto one line, so a // comment in an inline
     # script swallows the rest of it (the picture zoom died that way,

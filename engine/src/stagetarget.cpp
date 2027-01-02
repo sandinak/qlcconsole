@@ -14,6 +14,7 @@
 #include <QXmlStreamWriter>
 
 #include "stagetarget.h"
+#include "blocking.h"
 #include "linecurve.h"
 
 #define KXMLStageTarget        QStringLiteral("StageTarget")
@@ -476,6 +477,12 @@ QList<quint32> StageTarget::blockedSets() const
 QVector3D StageTarget::positionIn(quint32 set) const
 {
     QMutexLocker l(&m_positionMutex);
+    const QVector3D at = recordedAt(set);
+    return m_flown && !BlockingScope::scoped() && flownAt(at) ? m_flownTo : at;
+}
+
+QVector3D StageTarget::recordedAt(quint32 set) const
+{
     if (set != 0 && !m_blocked.isEmpty())
     {
         auto it = m_blocked.constFind(set);
@@ -483,6 +490,52 @@ QVector3D StageTarget::positionIn(quint32 set) const
             return m_position + it->offset;
     }
     return m_position;
+}
+
+QVector3D StageTarget::recordedIn(quint32 set) const
+{
+    QMutexLocker l(&m_positionMutex);
+    return recordedAt(set);
+}
+
+void StageTarget::fly(quint32 set, const QVector3D &at)
+{
+    QMutexLocker l(&m_positionMutex);
+    m_flown = true;
+    m_flownTo = at;
+    m_flownFrom = recordedAt(set);
+}
+
+void StageTarget::takeFlightOf(const StageTarget *was, quint32 set)
+{
+    QVector3D to, from;
+    {
+        QMutexLocker l(&was->m_positionMutex);
+        if (!was->m_flown)
+            return;
+        to = was->m_flownTo;
+        from = was->m_flownFrom;
+    }
+    QMutexLocker l(&m_positionMutex);
+    m_flownTo = to;
+    m_flownFrom = from;
+    m_flown = true;
+    m_flown = flownAt(recordedAt(set));
+}
+
+bool StageTarget::isFlownIn(quint32 set) const
+{
+    QMutexLocker l(&m_positionMutex);
+    return flownAt(recordedAt(set));
+}
+
+bool StageTarget::landIfMovedIn(quint32 set)
+{
+    QMutexLocker l(&m_positionMutex);
+    if (!m_flown || flownAt(recordedAt(set)))
+        return false;
+    m_flown = false;
+    return true;
 }
 
 QVector<QVector3D> StageTarget::linePointsIn(quint32 set) const

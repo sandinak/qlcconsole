@@ -67,8 +67,9 @@ class QTimer;
  * GO: the timeline simply stops advancing and holds.
  *
  * Auto-detect vs override: with no override set (sourceUniverse == -1) any
- * universe's timecode is accepted; set a specific universe to lock onto one
- * source and ignore the rest.
+ * universe's timecode is accepted, one at a time: the source that is rolling
+ * is followed until it stops or is parked. Set a specific universe to lock
+ * onto one source and ignore the rest.
  */
 class QLC_ENGINE_EXPORT TimecodeSource : public QObject
 {
@@ -167,6 +168,7 @@ private:
     // Sync-health measurement (updated on each accepted position).
     QElapsedTimer m_wall;
     qint64 m_lastUpdateWall;   ///< wall ms of the previous update (-1 = none)
+    qint64 m_lastMoveWall = 0; ///< ...and of the last one that named another time
     double m_rate;             ///< EMA of advance rate vs real time
     static const int kGapWindow = 32;
     double m_gaps[kGapWindow]; ///< recent inter-update intervals (ms)

@@ -10,6 +10,7 @@
 */
 
 #include <algorithm>
+#include <QApplication>
 #include <QPainter>
 #include <QMatrix4x4>
 #include <QFontMetricsF>
@@ -1341,10 +1342,13 @@ void StructureStudioView::drawFixturesInParallel(QPainter &p, const QVector<quin
     }
 
     /* Runs of fixtures, each gathered into a context of its own, then put back
-       together in this order. A lantern or omni light is a run of one, drawn
-       here on the GUI thread while the others are drawn on the pool. */
+       together in this order. A lantern, an omni light or a prop on a pixel
+       path is a run of one, drawn here on the GUI thread while the others are
+       drawn on the pool: its LEDs come from LanternPixels, whose effect
+       scripts run on the GUI thread only. */
     struct Run { int from, to; bool here; };
     QVector<Run> runs;
+    const MonitorProperties *props = m_doc->monitorProperties();
     const int perRun = qMax(4, int(fids.size() / (threads * 4)));
     for (int i = 0; i < fids.size(); )
     {
@@ -1353,7 +1357,8 @@ void StructureStudioView::drawFixturesInParallel(QPainter &p, const QVector<quin
         if (fx != nullptr)
         {
             const FixtureVisualTraits traits = classifyFixture(fx);
-            here = (traits.kind == FixtureSilhouette::Lantern || traits.omni);
+            here = (traits.kind == FixtureSilhouette::Lantern || traits.omni
+                    || (fx->heads() <= 1 && props->fixtureRigProps(fx->id()).pixelPath != 0));
         }
         if (here)
         {
@@ -11554,6 +11559,8 @@ void StructureStudioView::wheelEvent(QWheelEvent *e)
 
 void StructureStudioView::mousePressEvent(QMouseEvent *e)
 {
+    m_pressPx = e->pos();
+    m_dragBegun = false;
     /* Shift-drag pans -- but Shift-click on a FIXTURE adds it to the
        selection, as Shift does in the list beside it ("I can't shift select
        multiple fixtures in the display .. but CAN select them on the list"). */
@@ -11813,6 +11820,18 @@ void StructureStudioView::mouseMoveEvent(QMouseEvent *e)
             m_hoverKnob = over;
             setCursor(over ? Qt::OpenHandCursor : Qt::ArrowCursor);
         }
+    }
+    /* A click's slip of a pixel or two (a double-click's, most of all) is not
+       a drag: nothing moves until the pointer has gone the drag distance. */
+    if ((m_dragFid != Fixture::invalidId() || m_dragBarId != UINT_MAX
+         || m_dragPipeBarId != Pipe::invalidId()) && !m_dragBegun)
+    {
+        if ((e->pos() - m_pressPx).manhattanLength() < QApplication::startDragDistance())
+        {
+            update();
+            return;
+        }
+        m_dragBegun = true;
     }
     if (m_dragFid != Fixture::invalidId() && !m_locked && !m_dragGroup.isEmpty())
     {

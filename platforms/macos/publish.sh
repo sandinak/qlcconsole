@@ -144,18 +144,12 @@ verify_assets() { # <release-id> <local-sums-or-empty> <name>...
 }
 
 # The "Windows and Linux builds:" line of the notes, from what is attached.
-# The Raspberry Pi .deb (RELEASE.md: built by hand on the Pi, attached with
-# make attach as 0.5.2's was) is named when it is there (owner, 2026-12-15).
 platforms_line() { # <asset names...>
-  local win="" lin="" pi="" a pis
+  local win="" lin="" a pis
   for a in "$@"; do
-    case "$a" in *-win64-setup.exe) win=1 ;; *.AppImage) lin=1 ;; *-arm64.deb) pi=1 ;; esac
+    case "$a" in *-win64-setup.exe) win=1 ;; *.AppImage) lin=1 ;; esac
   done
-  if [ -n "$pi" ]; then
-    pis="The Raspberry Pi .deb (arm64, 64-bit Raspberry Pi OS) is attached below."
-  else
-    pis="Raspberry Pi users can build from source (tag $TAG)."
-  fi
+  pis="Raspberry Pi users can build from source (tag $TAG)."
   if [ -n "$win" ] && [ -n "$lin" ]; then
     echo "Windows and Linux builds: attached below — the Windows installer is not code-signed (SmartScreen warns on first run); the Linux AppImage is x86_64. $pis"
   elif [ -n "$win" ]; then
@@ -185,6 +179,14 @@ if [ "${1:-}" = attach ]; then
   shift
   [ $# -gt 0 ] || die "usage: make attach FILES=\"dist/qlcconsole-$VERSION-win64-setup.exe ...\""
   for f in "$@"; do [ -f "$f" ] || die "no such file: $f"; done
+  # The Raspberry Pi package is built and checked with each release but not
+  # published (owner, 2026-12-23; docs/dev/RASPI.md).
+  for f in "$@"; do
+    case "$(basename "$f" | tr 'A-Z' 'a-z')" in
+      *.deb|*linux*arm64*|*linux*aarch64*|*arm64*.appimage|*aarch64*.appimage)
+        die "$(basename "$f"): the Raspberry Pi package is internal, not published (docs/dev/RASPI.md)" ;;
+    esac
+  done
   gh_ready
   rid="$(release_id_for "$TAG")"
   [ -n "$rid" ] || die "no GitHub release for $TAG"
@@ -437,5 +439,5 @@ STAGE=""
 URL="$(gh api "repos/$GH_REPO/releases/$RELEASE_ID" --jq .html_url)"
 echo
 echo "Published $TITLE ($TAG): $URL"
-echo "Next: attach CI's Windows installer and AppImage, and the Pi .deb (docs/dev/RELEASE.md step 5):"
-echo "  make attach FILES=\"dist/qlcconsole-$VERSION-win64-setup.exe dist/qlcconsole-$VERSION-x86_64.AppImage dist/qlcconsole-$VERSION-arm64.deb\""
+echo "Next: attach CI's Windows installer and AppImage (docs/dev/RELEASE.md step 5):"
+echo "  make attach FILES=\"dist/qlcconsole-$VERSION-win64-setup.exe dist/qlcconsole-$VERSION-x86_64.AppImage\""

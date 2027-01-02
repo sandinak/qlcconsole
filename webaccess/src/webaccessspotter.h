@@ -112,8 +112,8 @@ public:
      *  one's now; NeedsRelease while the phone holds or arms another
      *  spotter. Never a PIN: that is asked at the first hold. */
     Result pair(const void *client, const QString &showId, quint32 id, const QString &token);
-    /** @p client's hold button down or up. Down needs the show's PIN given
-     *  when it has one. Up from a phone that does not hold the spotter's
+    /** @p client's hold button down or up. Down needs the show's PIN given,
+     *  so a show that has one. Up from a phone that does not hold the spotter's
      *  hold changes nothing. */
     Result hold(const void *client, bool down);
     /** The page's heartbeat, saying whether its button is down: renews
@@ -165,6 +165,12 @@ private:
     /** Whether @p client may not hold, arm or kill yet: the PIN not given,
      *  or the show's phones on with no PIN to give */
     bool locked(const void *client) const;
+    /** Whether the show has a PIN */
+    bool hasPin() const;
+    /** Whether @p client may hold and arm: the PIN given. In a show with no
+     *  PIN no phone may, paired or picked by name: anyone on the network
+     *  could be that phone. KILL is asked of mayKill(). */
+    bool mayHold(const void *client) const;
     /** Whether @p client is paired by its spotter's QR now (a valid token,
      *  on that spotter) */
     bool pairedNow(const void *client) const;

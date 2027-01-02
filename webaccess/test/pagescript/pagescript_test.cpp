@@ -1266,6 +1266,25 @@ QJsonObject spotterState(const QJsonObject &extra = QJsonObject())
 }
 }
 
+/** A show with no PIN: the page says why nothing holds or arms, and KILL is in reach. */
+void PageScript_Test::theSpotterPageOfAShowWithNoPin()
+{
+    loadPage(WebAccessSpotter::html(), 1);
+    js(QStringLiteral("__open()"));
+    hear(QStringLiteral("SPOT|state|")
+         + jsonText(spotterState(QJsonObject{ { "nopin", true }, { "pin", true }, { "kill", true }, { "arms", true } })));
+    const auto off = [this](const char *id) {
+        return js(QStringLiteral("!!document.getElementById('%1').disabled").arg(QLatin1String(id))).toBool();
+    };
+    QCOMPARE(text(QStringLiteral("hold")), QStringLiteral("NO PIN SET"));
+    QCOMPARE(text(QStringLiteral("arm")), QStringLiteral("ARM \u2014 NO PIN SET"));
+    QVERIFY(off("hold") && off("arm") && !off("kill"));
+    QVERIFY2(text(QStringLiteral("hint")).contains(QStringLiteral("has no PIN, so no phone can hold or arm")),
+             qPrintable(text(QStringLiteral("hint"))));
+    // Nothing to type: the PIN is the console's to set first.
+    QCOMPARE(js(QStringLiteral("document.getElementById('lock').className")).toString(), QString());
+}
+
 void PageScript_Test::theSpotterPageHoldsOnlyWhileTouched()
 {
     js(QStringLiteral("sessionStorage.setItem('spotter','SL pyro')"));

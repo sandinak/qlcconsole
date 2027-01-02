@@ -126,6 +126,13 @@ const char *kXbox = "Xbox Wireless Controller";
 const char *kWorn = " DUALSHOCK 4 Wireless Controller (AA:00:00:00:00:01)";
 const char *kRemembered = " DUALSHOCK 4 Wireless Controller (AA:00:00:00:00:02)";
 
+/* Where the follow spot has @p t: flown there, never moved in the show. No
+   cue here has a blocking of its own. */
+QVector3D flownTo(const StageTarget *t)
+{
+    return t->positionIn(MonitorProperties::defaultBlocking());
+}
+
 /* The follow chip's whole line (its first, longest form). What it shows is
    the longest form that fits the footer: chip->text(). */
 QString chipLine(const QLabel *chip)
@@ -636,14 +643,14 @@ void FollowSpotCue_Test::aCueFollowSpotMovesFromEveryRoute()
         QVERIFY2(chipLine(chip).contains(QString::fromUtf8("AT-Spots ← ES-Witch")), qPrintable(chipLine(chip)));
         QVERIFY2(!chipLine(chip).contains("no stick"), qPrintable(chipLine(chip)));
         QVERIFY2(chipLine(chip).contains(QString::fromUtf8("· DUALSHOCK 4 · stick")), qPrintable(chipLine(chip)));
-        const QVector3D from = witch->position();
+        const QVector3D from = flownTo(witch);
         const QList<int> before = pans();
         QVERIFY(padInput(doc, 0, 255));        // the left stick, hard right
         // Held until she has walked, not for a fixed half second: how far she
         // gets in that time depends on the runner's frame rate.
-        QTRY_VERIFY2_WITH_TIMEOUT(witch->position().x() > from.x() + 0.2f,
+        QTRY_VERIFY2_WITH_TIMEOUT(flownTo(witch).x() > from.x() + 0.2f,
                                   qPrintable(QString("%1: the subject did not move (%2 -> %3)").arg(how)
-                                             .arg(from.x()).arg(witch->position().x())), 8000);
+                                             .arg(from.x()).arg(flownTo(witch).x())), 8000);
         /* Every head's pan written, and the chip saying so, while the stick
            is still held: waited for, not a fixed wait. Both arrive on the
            follow spot's own ticks, which a loaded runner delays. */
@@ -659,12 +666,13 @@ void FollowSpotCue_Test::aCueFollowSpotMovesFromEveryRoute()
         QTRY_VERIFY2_WITH_TIMEOUT(chipLine(chip).contains(QString::fromUtf8("DUALSHOCK 4 · stick moving")),
                                   qPrintable(how + ": " + chipLine(chip)), 8000);
         qInfo().noquote() << how << "pan" << before << "->" << after << "| x" << from.x() << "->"
-                          << witch->position().x() << "|" << chipLine(chip);
+                          << flownTo(witch).x() << "|" << chipLine(chip);
         QVERIFY(padInput(doc, 0, 128));
-        QVERIFY2(witch->position().x() > from.x() + 0.2f,
+        QVERIFY2(flownTo(witch).x() > from.x() + 0.2f,
                  qPrintable(QString("%1: the subject did not move (%2 -> %3)").arg(how)
-                            .arg(from.x()).arg(witch->position().x())));
-        QVERIFY2(qAbs(witch->position().z() - home.z()) < 1e-4f, qPrintable(how + ": off her riser"));
+                            .arg(from.x()).arg(flownTo(witch).x())));
+        QVERIFY2(qAbs(flownTo(witch).z() - home.z()) < 1e-4f, qPrintable(how + ": off her riser"));
+        QVERIFY2(witch->position() == home, qPrintable(how + ": flying her moved her in the show"));
         for (int i = 0; i < movers.size(); ++i)
             QVERIFY2(after.at(i) != before.at(i),
                      qPrintable(QString("%1: %2 did not follow (%3)").arg(how, movers.at(i)->name()).arg(after.at(i))));
@@ -697,7 +705,7 @@ void FollowSpotCue_Test::aCueFollowSpotMovesFromEveryRoute()
        wall clock), so on a loaded runner it takes longer than its fade:
        waited for generously, still failing if she never gets home. */
     tree->setCurrentItem(row1);
-    QTRY_VERIFY_WITH_TIMEOUT((witch->position() - home).length() < 1e-3f, kGlideMs);
+    QTRY_VERIFY_WITH_TIMEOUT((flownTo(witch) - home).length() < 1e-3f, kGlideMs);
     QTRY_VERIFY_WITH_TIMEOUT(chip->isHidden(), 5000);
 
     // GO in Run, in Design.
@@ -710,7 +718,7 @@ void FollowSpotCue_Test::aCueFollowSpotMovesFromEveryRoute()
     movesWithTheStick("GO in Design");
     QVERIFY(doc->function(chaser)->isRunning());
     doc->masterTimer()->stopAllFunctions();
-    QTRY_VERIFY_WITH_TIMEOUT((witch->position() - home).length() < 1e-3f, kGlideMs);
+    QTRY_VERIFY_WITH_TIMEOUT((flownTo(witch) - home).length() < 1e-3f, kGlideMs);
 
     // GO in Operate.
     doc->setMode(Doc::Operate);
@@ -720,7 +728,7 @@ void FollowSpotCue_Test::aCueFollowSpotMovesFromEveryRoute()
     doc->masterTimer()->stopAllFunctions();
     doc->setMode(Doc::Design);
     settle(200);
-    QTRY_VERIFY_WITH_TIMEOUT((witch->position() - home).length() < 1e-3f, kGlideMs);
+    QTRY_VERIFY_WITH_TIMEOUT((flownTo(witch) - home).length() < 1e-3f, kGlideMs);
 
     // The DS4 switched off: no stick, and the chip says so.
     doc->inputOutputMap()->setInputSlot(0, QList<Universe::InputSlotDevice>());
@@ -729,7 +737,7 @@ void FollowSpotCue_Test::aCueFollowSpotMovesFromEveryRoute()
     QTRY_VERIFY_WITH_TIMEOUT(chip->isVisible() && chipLine(chip).contains("no stick"), 3000);
     QTRY_VERIFY_WITH_TIMEOUT(!pc->isPanBound(), 3000);
     tree->setCurrentItem(row1);
-    QTRY_VERIFY_WITH_TIMEOUT((witch->position() - home).length() < 1e-3f, kGlideMs);
+    QTRY_VERIFY_WITH_TIMEOUT((flownTo(witch) - home).length() < 1e-3f, kGlideMs);
     doc->resetModified();
 }
 
@@ -1298,12 +1306,12 @@ void FollowSpotCue_Test::theDpadStepsTheSpeedAndTheRightStickIsFine()
 
     // The right stick moves the subject, finely: slower than the left.
     auto walk = [&](int ch, uchar v) -> float {
-        lead->setPosition(home);
-        const QVector3D from = lead->position();
+        lead->land();
+        const QVector3D from = flownTo(lead);
         if (!padInput(doc, quint32(ch), v))
             return -1.0f;
         QTest::qWait(600);
-        const float x = lead->position().x() - from.x();
+        const float x = flownTo(lead).x() - from.x();
         padInput(doc, quint32(ch), 128);
         QTest::qWait(500);
         return x;
@@ -1970,11 +1978,11 @@ void FollowSpotCue_Test::theOperatorViewpointTurnsTheStick()
     footerShots("held");
     QVERIFY(pc->followSpotStatus().settingFacing);
     QVERIFY2(pc->followSpotStatusText().contains("setting the facing"), qPrintable(pc->followSpotStatusText()));
-    const QVector3D before = witch->position();
+    const QVector3D before = flownTo(witch);
     QVERIFY(padInput(doc, 0, 64));      // 30 degrees left of straight up
     QVERIFY(padInput(doc, 1, 17));
     QTest::qWait(400);
-    QVERIFY2((witch->position() - before).length() < 1e-3f, "the subject moved while the facing was set");
+    QVERIFY2((flownTo(witch) - before).length() < 1e-3f, "the subject moved while the facing was set");
     QVERIFY(padInput(doc, 0, 128));
     QVERIFY(padInput(doc, 1, 128));
     settle(60);
@@ -2040,12 +2048,12 @@ void FollowSpotCue_Test::theOperatorViewpointTurnsTheStick()
     settle(200);
 
     // Pushed up, the subject goes the way they face.
-    witch->setPosition(home);
+    witch->land();
     QVERIFY(padInput(doc, 1, 0));
     QTest::qWait(600);
     QVERIFY(padInput(doc, 1, 128));
     QTest::qWait(300);
-    const QVector3D moved = witch->position() - home;
+    const QVector3D moved = flownTo(witch) - home;
     const double r = qDegreesToRadians(300.0);
     const QVector3D fwd(float(std::sin(r)), float(-std::cos(r)), 0.0f);
     QVERIFY2(moved.length() > 0.1f && QVector3D::dotProduct(moved.normalized(), fwd) > 0.98f,
