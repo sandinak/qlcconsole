@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Try a WLED effect</title>
+<meta name="robots" content="noindex">
+<style>
+:root{color-scheme:dark;--bg:#0d0e12;--pan:#1e1e1e;--ink:#ececec;--dim:#b4b6bd;--line:#34363d;--on:#2f8fe0;--teal:#5cc8c4}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,-apple-system,"SF Pro Text",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Semi Condensed",Inter,sans-serif;font-weight:600;line-height:1.08;margin:0;text-wrap:balance}
+h1{font-size:clamp(26px,3vw,38px)}h2{font-size:clamp(24px,2.4vw,32px)}h3{font-size:25px}
+a{color:#7cc0ff}p{margin:0}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid #8cc8ff;outline-offset:2px}
+main{display:grid;grid-template-columns:minmax(0,1fr) 380px;border-block:1px solid var(--line)}
+.stage{--say:88px;position:relative;background:#0b0c10;min-height:max(470px,min(78vh,calc((100vw - 380px)*.7)));overflow:hidden;user-select:none;-webkit-user-select:none}
+.stage canvas{position:absolute;left:0;top:0;width:100%;height:calc(100% - var(--say));display:block}
+#ov{cursor:crosshair}.drag #ov{touch-action:none}
+.play{position:absolute;right:12px;top:12px;display:flex;gap:8px}
+.play button{min-height:44px;padding:0 14px;border-radius:6px;border:1px solid #6b6e78;background:#15161ae6;cursor:pointer}
+.play button[aria-pressed=true]{background:#3d4048}
+.do{position:absolute;left:12px;top:12px;background:#15161ae6;border:1px solid #6b6e78;border-radius:6px;padding:9px 14px;max-width:calc(100% - 210px);line-height:24px;pointer-events:none}
+.say{position:absolute;left:0;right:0;bottom:0;height:var(--say);padding:10px 18px 0;border-top:1px solid var(--line);font-size:15px;line-height:21px;text-wrap:pretty;pointer-events:none}
+.say b{display:block;font-size:18px;line-height:24px}
+.pan{background:var(--pan);border-left:1px solid var(--line);padding:14px 16px 18px;font-size:14px;line-height:20px}
+.name{font-size:21px;line-height:26px;font-weight:600}.sub{color:#c4c4c4;margin:2px 0 12px;font-size:15px;line-height:21px}
+.grp{border-top:1px solid #444;color:var(--dim);padding:8px 0 4px;font-size:13px}
+.r{display:flex;gap:10px;align-items:center;min-height:44px;padding:4px 0}
+.r>span:first-child,.r>label:first-child{width:92px;flex:none;color:#c4c4c4}
+.r .v{flex:1;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.seg{display:flex;flex:1;flex-wrap:wrap}.seg button{flex:1 1 auto;min-height:38px;border:1px solid #636363;background:#333;cursor:pointer;padding:0 8px;white-space:nowrap;margin:0 -1px -1px 0}
+.seg button[aria-pressed=true]{background:#7b7b7b;color:#fff;font-weight:600}
+.bt{min-height:42px;padding:0 14px;border-radius:5px;border:1px solid #6a6a6a;background:#3a3a3a;cursor:pointer;flex:1 1 40%}.bt:active,.bt[aria-pressed=true]{background:var(--on);border-color:var(--on)}
+.sw{width:35px;height:38px;border-radius:5px;border:2px solid #555;cursor:pointer;padding:0;flex:none}.sw[aria-pressed=true]{border-color:#fff;box-shadow:0 0 0 2px var(--on)}
+.pan input[type=range]{flex:1;accent-color:var(--on);height:36px}
+output{min-width:62px;text-align:right;font-variant-numeric:tabular-nums}
+details.more{border-top:1px solid #444}details.more summary{cursor:pointer;color:var(--teal);min-height:42px;line-height:42px}
+.note{color:#c4c4c4;border-top:1px solid #444;padding-top:10px;margin-top:6px}
+@media(max-width:1000px){main{grid-template-columns:minmax(0,1fr)}.stage{min-height:max(440px,min(70vh,88vw))}.pan{border-left:0;border-top:1px solid var(--line)}}
+@media(max-width:600px){.stage{--say:116px;min-height:0;height:min(56vh,440px);position:sticky;top:0;z-index:2;border-bottom:1px solid var(--line)}.do{top:64px;max-width:calc(100% - 24px);padding:5px 11px;font-size:14px}.say{font-size:13.5px;line-height:18px;padding-inline:14px}.say b{font-size:15.5px;line-height:20px}.play button{padding:0 11px}.stack thead{display:none}.stack tr{display:block;padding-block:10px;border-top:1px solid var(--line)}.stack td{display:block;border:0;padding:2px 0}}
+.stage{--say:64px;min-height:max(430px,min(78vh,calc((100vw - 380px)*.62)))}.stage canvas{touch-action:pan-y;cursor:default}
+.sel{flex:1;min-height:42px;border-radius:4px;background:#4a4a4a;border:1px solid #6a6a6a;padding:0 6px;max-width:100%;font-size:16px}
+input[type=range]{touch-action:pan-y}.sw{flex:1 1 20px;width:auto;min-width:0}.r .v{gap:5px}.nav .bt{flex:1 1 0}
+@media(max-width:1000px){.stage{min-height:max(340px,min(60vh,70vw))}}
+@media(max-width:600px){.stage{--say:78px;min-height:0;height:330px}.say{font-size:14px}}
+</style></head><body>
+<main><div class="stage" id="stage"><canvas id="ov" role="img"></canvas>
+<div class="play"><button id="play">Pause</button></div>
+<div class="say"><span id="say"></span></div></div>
+<div class="pan"><h2 class="name" id="nm"></h2><p class="sub" id="sub"></p><div class="r"><label for="pick">Effect</label><div class="v"><select class="sel" id="pick"></select></div></div>
+<div class="r nav"><span></span><div class="v"><button class="bt" id="prev">Previous</button><button class="bt" id="next">Next</button></div></div><div id="ctl"></div></div></main>
+<script>
+// qlcconsole's WLED effects (resources/effectscripts), put in by build.py.
+{{SCRIPT:resources/effectscripts/lib/wled.js}}
+const SC=[
+{{SCRIPT:resources/effectscripts/wled-android.js}},
+{{SCRIPT:resources/effectscripts/wled-aurora.js}},
+{{SCRIPT:resources/effectscripts/wled-blends.js}},
+{{SCRIPT:resources/effectscripts/wled-blink-rainbow.js}},
+{{SCRIPT:resources/effectscripts/wled-blink.js}},
+{{SCRIPT:resources/effectscripts/wled-bouncing-balls.js}},
+{{SCRIPT:resources/effectscripts/wled-bpm.js}},
+{{SCRIPT:resources/effectscripts/wled-breathe.js}},
+{{SCRIPT:resources/effectscripts/wled-candle-multi.js}},
+{{SCRIPT:resources/effectscripts/wled-candle.js}},
+{{SCRIPT:resources/effectscripts/wled-chase-2.js}},
+{{SCRIPT:resources/effectscripts/wled-chase-3.js}},
+{{SCRIPT:resources/effectscripts/wled-chase-flash-rnd.js}},
+{{SCRIPT:resources/effectscripts/wled-chase-flash.js}},
+{{SCRIPT:resources/effectscripts/wled-chase-rainbow.js}},
+{{SCRIPT:resources/effectscripts/wled-chase-random.js}},
+{{SCRIPT:resources/effectscripts/wled-chase.js}},
+{{SCRIPT:resources/effectscripts/wled-chunchun.js}},
+{{SCRIPT:resources/effectscripts/wled-color-clouds.js}},
+{{SCRIPT:resources/effectscripts/wled-colorful.js}},
+{{SCRIPT:resources/effectscripts/wled-colorloop.js}},
+{{SCRIPT:resources/effectscripts/wled-colortwinkles.js}},
+{{SCRIPT:resources/effectscripts/wled-colorwaves.js}},
+{{SCRIPT:resources/effectscripts/wled-dancing-shadows.js}},
+{{SCRIPT:resources/effectscripts/wled-dissolve-rnd.js}},
+{{SCRIPT:resources/effectscripts/wled-dissolve.js}},
+{{SCRIPT:resources/effectscripts/wled-dj-light.js}},
+{{SCRIPT:resources/effectscripts/wled-drip.js}},
+{{SCRIPT:resources/effectscripts/wled-dynamic-smooth.js}},
+{{SCRIPT:resources/effectscripts/wled-dynamic.js}},
+{{SCRIPT:resources/effectscripts/wled-fade.js}},
+{{SCRIPT:resources/effectscripts/wled-fairy.js}},
+{{SCRIPT:resources/effectscripts/wled-fairytwinkle.js}},
+{{SCRIPT:resources/effectscripts/wled-fill-noise.js}},
+{{SCRIPT:resources/effectscripts/wled-fire-2012.js}},
+{{SCRIPT:resources/effectscripts/wled-fire-flicker.js}},
+{{SCRIPT:resources/effectscripts/wled-fireworks-1d.js}},
+{{SCRIPT:resources/effectscripts/wled-fireworks-starburst.js}},
+{{SCRIPT:resources/effectscripts/wled-fireworks.js}},
+{{SCRIPT:resources/effectscripts/wled-flow-stripe.js}},
+{{SCRIPT:resources/effectscripts/wled-flow.js}},
+{{SCRIPT:resources/effectscripts/wled-freqmap.js}},
+{{SCRIPT:resources/effectscripts/wled-freqpixels.js}},
+{{SCRIPT:resources/effectscripts/wled-freqwave.js}},
+{{SCRIPT:resources/effectscripts/wled-glitter.js}},
+{{SCRIPT:resources/effectscripts/wled-gradient.js}},
+{{SCRIPT:resources/effectscripts/wled-gravcenter.js}},
+{{SCRIPT:resources/effectscripts/wled-gravcentric.js}},
+{{SCRIPT:resources/effectscripts/wled-gravfreq.js}},
+{{SCRIPT:resources/effectscripts/wled-gravimeter.js}},
+{{SCRIPT:resources/effectscripts/wled-halloween-eyes.js}},
+{{SCRIPT:resources/effectscripts/wled-heartbeat.js}},
+{{SCRIPT:resources/effectscripts/wled-hyper-sparkle.js}},
+{{SCRIPT:resources/effectscripts/wled-icu.js}},
+{{SCRIPT:resources/effectscripts/wled-juggle.js}},
+{{SCRIPT:resources/effectscripts/wled-juggles.js}},
+{{SCRIPT:resources/effectscripts/wled-lake.js}},
+{{SCRIPT:resources/effectscripts/wled-lighthouse.js}},
+{{SCRIPT:resources/effectscripts/wled-lightning.js}},
+{{SCRIPT:resources/effectscripts/wled-loading.js}},
+{{SCRIPT:resources/effectscripts/wled-matripix.js}},
+{{SCRIPT:resources/effectscripts/wled-meteor-smooth.js}},
+{{SCRIPT:resources/effectscripts/wled-meteor.js}},
+{{SCRIPT:resources/effectscripts/wled-midnoise.js}},
+{{SCRIPT:resources/effectscripts/wled-multi-comet.js}},
+{{SCRIPT:resources/effectscripts/wled-noise-1.js}},
+{{SCRIPT:resources/effectscripts/wled-noise-2.js}},
+{{SCRIPT:resources/effectscripts/wled-noise-3.js}},
+{{SCRIPT:resources/effectscripts/wled-noise-4.js}},
+{{SCRIPT:resources/effectscripts/wled-noise-pal.js}},
+{{SCRIPT:resources/effectscripts/wled-noisefire.js}},
+{{SCRIPT:resources/effectscripts/wled-noisemeter.js}},
+{{SCRIPT:resources/effectscripts/wled-noisemove.js}},
+{{SCRIPT:resources/effectscripts/wled-oscillate.js}},
+{{SCRIPT:resources/effectscripts/wled-pacifica.js}},
+{{SCRIPT:resources/effectscripts/wled-pacman.js}},
+{{SCRIPT:resources/effectscripts/wled-palette.js}},
+{{SCRIPT:resources/effectscripts/wled-percent.js}},
+{{SCRIPT:resources/effectscripts/wled-perlin-move.js}},
+{{SCRIPT:resources/effectscripts/wled-phased-noise.js}},
+{{SCRIPT:resources/effectscripts/wled-phased.js}},
+{{SCRIPT:resources/effectscripts/wled-plasma.js}},
+{{SCRIPT:resources/effectscripts/wled-plasmoid.js}},
+{{SCRIPT:resources/effectscripts/wled-police.js}},
+{{SCRIPT:resources/effectscripts/wled-popcorn.js}},
+{{SCRIPT:resources/effectscripts/wled-pride-2015.js}},
+{{SCRIPT:resources/effectscripts/wled-ps-1d-balance.js}},
+{{SCRIPT:resources/effectscripts/wled-ps-chase.js}},
+{{SCRIPT:resources/effectscripts/wled-ps-dancing-shadows.js}},
+{{SCRIPT:resources/effectscripts/wled-ps-dripdrop.js}},
+{{SCRIPT:resources/effectscripts/wled-ps-fire-1d.js}},
+{{SCRIPT:resources/effectscripts/wled-ps-fireworks-1d.js}},
+{{SCRIPT:resources/effectscripts/wled-ps-geq-1d.js}},
+{{SCRIPT:resources/effectscripts/wled-ps-hourglass.js}},
+{{SCRIPT:resources/effectscripts/wled-ps-pinball.js}},
+{{SCRIPT:resources/effectscripts/wled-ps-sonic-boom.js}},
+{{SCRIPT:resources/effectscripts/wled-ps-sonic-stream.js}},
+{{SCRIPT:resources/effectscripts/wled-ps-sparkler.js}},
+{{SCRIPT:resources/effectscripts/wled-ps-spray-1d.js}},
+{{SCRIPT:resources/effectscripts/wled-ps-springy.js}},
+{{SCRIPT:resources/effectscripts/wled-ps-starburst.js}},
+{{SCRIPT:resources/effectscripts/wled-puddlepeak.js}},
+{{SCRIPT:resources/effectscripts/wled-puddles.js}},
+{{SCRIPT:resources/effectscripts/wled-railway.js}},
+{{SCRIPT:resources/effectscripts/wled-rain.js}},
+{{SCRIPT:resources/effectscripts/wled-rainbow-runner.js}},
+{{SCRIPT:resources/effectscripts/wled-rainbow.js}},
+{{SCRIPT:resources/effectscripts/wled-random-colors.js}},
+{{SCRIPT:resources/effectscripts/wled-ripple-peak.js}},
+{{SCRIPT:resources/effectscripts/wled-ripple-rainbow.js}},
+{{SCRIPT:resources/effectscripts/wled-ripple.js}},
+{{SCRIPT:resources/effectscripts/wled-rocktaves.js}},
+{{SCRIPT:resources/effectscripts/wled-rolling-balls.js}},
+{{SCRIPT:resources/effectscripts/wled-running-dual.js}},
+{{SCRIPT:resources/effectscripts/wled-running.js}},
+{{SCRIPT:resources/effectscripts/wled-saw.js}},
+{{SCRIPT:resources/effectscripts/wled-scan-dual.js}},
+{{SCRIPT:resources/effectscripts/wled-scan.js}},
+{{SCRIPT:resources/effectscripts/wled-scanner-dual.js}},
+{{SCRIPT:resources/effectscripts/wled-scanner.js}},
+{{SCRIPT:resources/effectscripts/wled-shimmer.js}},
+{{SCRIPT:resources/effectscripts/wled-sine.js}},
+{{SCRIPT:resources/effectscripts/wled-sinelon-dual.js}},
+{{SCRIPT:resources/effectscripts/wled-sinelon-rainbow.js}},
+{{SCRIPT:resources/effectscripts/wled-sinelon.js}},
+{{SCRIPT:resources/effectscripts/wled-solid-glitter.js}},
+{{SCRIPT:resources/effectscripts/wled-solid-pattern-tri.js}},
+{{SCRIPT:resources/effectscripts/wled-solid-pattern.js}},
+{{SCRIPT:resources/effectscripts/wled-solid.js}},
+{{SCRIPT:resources/effectscripts/wled-sparkle-dark.js}},
+{{SCRIPT:resources/effectscripts/wled-sparkle-plus.js}},
+{{SCRIPT:resources/effectscripts/wled-sparkle.js}},
+{{SCRIPT:resources/effectscripts/wled-spots-fade.js}},
+{{SCRIPT:resources/effectscripts/wled-spots.js}},
+{{SCRIPT:resources/effectscripts/wled-stream-2.js}},
+{{SCRIPT:resources/effectscripts/wled-stream.js}},
+{{SCRIPT:resources/effectscripts/wled-strobe-mega.js}},
+{{SCRIPT:resources/effectscripts/wled-strobe-rainbow.js}},
+{{SCRIPT:resources/effectscripts/wled-strobe.js}},
+{{SCRIPT:resources/effectscripts/wled-sunrise.js}},
+{{SCRIPT:resources/effectscripts/wled-sweep-random.js}},
+{{SCRIPT:resources/effectscripts/wled-sweep.js}},
+{{SCRIPT:resources/effectscripts/wled-tetrix.js}},
+{{SCRIPT:resources/effectscripts/wled-theater-rainbow.js}},
+{{SCRIPT:resources/effectscripts/wled-theater.js}},
+{{SCRIPT:resources/effectscripts/wled-traffic-light.js}},
+{{SCRIPT:resources/effectscripts/wled-tri-fade.js}},
+{{SCRIPT:resources/effectscripts/wled-tri-wipe.js}},
+{{SCRIPT:resources/effectscripts/wled-tv-simulator.js}},
+{{SCRIPT:resources/effectscripts/wled-twinkle.js}},
+{{SCRIPT:resources/effectscripts/wled-twinklecat.js}},
+{{SCRIPT:resources/effectscripts/wled-twinklefox.js}},
+{{SCRIPT:resources/effectscripts/wled-twinkleup.js}},
+{{SCRIPT:resources/effectscripts/wled-two-areas.js}},
+{{SCRIPT:resources/effectscripts/wled-two-dots.js}},
+{{SCRIPT:resources/effectscripts/wled-washing-machine.js}},
+{{SCRIPT:resources/effectscripts/wled-waterfall.js}},
+{{SCRIPT:resources/effectscripts/wled-wavesins.js}},
+{{SCRIPT:resources/effectscripts/wled-wipe-random.js}},
+{{SCRIPT:resources/effectscripts/wled-wipe.js}}
+];
+</script>
+<script>
+{
+const $=q=>document.getElementById(q),TAU=Math.PI*2,cl=(v,a=0,b=1)=>Math.min(b,Math.max(a,v)),ov=$('ov'),cx=ov.getContext('2d');
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
+const COL={red:0xff140a,amber:0xff8c14,white:0xfff4e6,green:0x14e63c,cyan:0x00d2ff,blue:0x1432ff,pink:0xff288c};
+const css=c=>'rgb('+(c>>16&255)+','+(c>>8&255)+','+(c&255)+')';
+const line=(l,v,f)=>`<div class="r">${f?`<label for="${f}">${l}</label>`:`<span>${l}</span>`}<div class="v">${v}</div></div>`;
+const sws=(i,on,none)=>(none?`<button class="bt" style="flex:1 1 100%;min-height:36px" data-c="${i}" data-n="" aria-pressed="${!on}">${none}</button>`:'')+Object.keys(COL).map(n=>`<button class="sw" data-c="${i}" data-n="${n}" aria-pressed="${on==n}" title="${n}" aria-label="${n}" style="background:${css(COL[n])}"></button>`).join('');
+const size=()=>{const R=ov.getBoundingClientRect(),d=Math.min(2,devicePixelRatio||1),w=Math.round(R.width*d),h=Math.round(R.height*d);if(ov.width!=w||ov.height!=h){ov.width=w;ov.height=h}cx.clearRect(0,0,w,h);return[w,h,d]};
+const led=(x,y,r,c)=>{const a=c>>16&255,b=c>>8&255,g=c&255,m=Math.max(a,b,g);cx.fillStyle='#22252c';cx.beginPath();cx.arc(x,y,r,0,TAU);cx.fill();if(m<4)return;
+ const k=255/m,al=Math.pow(m/255,.6),f=`${a*k|0},${b*k|0},${g*k|0}`;cx.fillStyle=`rgba(${f},${al*.22})`;cx.beginPath();cx.arc(x,y,r*1.9,0,TAU);cx.fill();cx.fillStyle=`rgba(${f},${al})`;cx.beginPath();cx.arc(x,y,r,0,TAU);cx.fill()};
+// Wide flashes are held to three a second: when enough of the lights rise at once more often than that (a quarter of a wall, or a tenth of it each in its own time), the drawing plays slower.
+// A rise is in brightness as drawn: part the strongest colour, part as the eye weighs them.
+const calm=(part=.25)=>({part,now:0,slow:1,free:0,rest:-9,near:[],at:[],wide:[],hi:[],ref:[]});
+// How much of a frame to play: none while three fast ones rest, and after a setting changes the pace eases up again until it flashes too fast.
+const pace=(s,dt)=>{if(s.now<s.rest){s.now+=dt;return 0}if(s.free)s.slow=Math.min(1,s.slow*(1+dt*.7));return dt*s.slow};
+const watch=(s,v,dt)=>{const n=v.length,G=k=>Math.pow(k/255,2.2),e=.15,now=s.now+=dt;let ups=0,many=0;
+ for(let i=0;i<n;i++){const c=v[i]||0,t=Math.max(c>>16&255,c>>8&255,c&255)/255,u=t?Math.pow(t,-.4):0,r=(c>>16&255)*u,g=(c>>8&255)*u,b=(c&255)*u,m=.4*Math.max(r,g,b)/255+.6*(.2126*G(r)+.7152*G(g)+.0722*G(b)),f=s.ref[i]??m;
+  if(s.hi[i]){if(m<f-e){s.hi[i]=0;s.ref[i]=m}else s.ref[i]=Math.max(f,m)}else if(m>f+e){s.hi[i]=1;s.ref[i]=m;ups++;const a=s.at[i]??=[];a.push(now);if(a.length>4)a.shift()}else s.ref[i]=Math.min(f,m);if(s.at[i]?.[3]-s.at[i]?.[0]<1&&s.at[i][3]>now-1)many++}
+ s.near=s.near.filter(x=>x[0]>now-.06);s.near.push([now,ups]);
+ if(n>9&&many>n*.1){s.slow=Math.max(.05,s.slow*.85);s.free=0;s.at=[]}
+ if(s.near.reduce((a,x)=>a+x[1],0)>=n*s.part&&!(now-s.wide.at(-1)<.07)){s.near=[];s.wide.push(now);s.wide=s.wide.slice(-3);const w=now-s.wide[0];if(s.wide.length>2&&w<.66){s.slow=Math.max(.05,s.slow*Math.min(.92,Math.min(now-s.wide[1],s.wide[1]-s.wide[0])/.37));s.free=0;s.rest=s.wide[0]+1.05}}};
+let playing=true,last=0,seen=true;
+const start=()=>{const loop=n=>{if(!playing)return;if(!seen){last=0;setTimeout(()=>requestAnimationFrame(loop),200);return}step(last?Math.min(.05,(n-last)/1000):.016);last=n;show();requestAnimationFrame(loop)};
+ $('play').onclick=()=>{playing=!playing;$('play').textContent=playing?'Pause':'Play';if(playing){last=0;requestAnimationFrame(loop)}};
+ new ResizeObserver(()=>show()).observe($('stage'));new IntersectionObserver(e=>{seen=e[e.length-1].isIntersecting;last=0}).observe($('stage'));
+ const tall=()=>parent.postMessage({qcPlay:Math.ceil(document.body.getBoundingClientRect().height)},'*');new ResizeObserver(tall).observe(document.body);tall();
+ if(window.PLAYSTEP)playing=false;else requestAnimationFrame(loop)};
+const wanted=window.PLAY||new URLSearchParams(location.search).get('p')||'';
+window.qcStep=(dt,n=1)=>{for(let i=0;i<n;i++)step(dt);show()};
+
+// A WLED strip round the frame, and bars of other lights inside it, each playing the same effect.
+const A=110,N=48,mk=n=>Array.from({length:n},(x,i)=>({id:i+1,head:0,heads:1,hasRGB:true,hasDimmer:false,pos:{x:i*.1,y:0,z:0},grid:{col:i,row:0,cols:n,rows:1}}));
+const SETS=[mk(A),mk(N)];let fx,k,t=0,t0=0,sts,outs=[[],[]],keep=calm(.5),P,cols;
+const PAL=[[0,'The colours'],[2,'Color 1'],[3,'Colors 1&2'],[4,'Color Gradient'],[5,'Colors Only'],[6,'Party'],[11,'Rainbow']];
+const nm=f=>f.name.replace(/^WLED /,''),snd=f=>(f.dataChannels||[]).includes('audio');
+const key=f=>nm(f).toLowerCase().replace(/[^a-z0-9+]+/g,'-');
+const audio=()=>{const b=t*100/60,f=b%1,kick=Math.exp(-f*7),sn=Math.floor(b)%2?Math.exp(-f*9):0,hat=Math.exp(-((b*2)%1)*10),bands=[];for(let i=0;i<16;i++){const lo=Math.exp(-i*.7),mid=Math.exp(-((i-6)**2)/8),hi=Math.exp(-((i-13)**2)/8);bands.push(cl(kick*lo+.55*mid*(.55+.45*Math.sin(t*2.1+i*.8))+sn*.7*mid+hat*.5*hi))}
+ return{level:cl(.15+.6*kick+.3*sn),peak:cl(.2+.75*kick),bands,maxHz:5000}};
+const step=real=>{const dt=pace(keep,real);if(!dt)return;t+=dt;const T=t-t0,inp={_time:T,_dt:dt,_bpm:100,_beat:(T*100/60)%1,_beatPos:T*100/60,_beatCount:Math.floor(T*100/60),_fade:1,_runs:0},c=cols.map(n=>n?{r:COL[n]>>16&255,g:COL[n]>>8&255,b:COL[n]&255}:{r:0,g:0,b:0}),pal={look:{colors:c,dimmer:1,ownColors:3}},d=snd(fx)?{audio:audio()}:{};
+ SETS.forEach((f,i)=>outs[i]=Array.from(fx.tick(f,inp,pal,P,sts[i],d)||[],px));watch(keep,outs.map(whole),real)};
+const px=o=>o?(cl(o.r||0,0,255)<<16|cl(o.g||0,0,255)<<8|cl(o.b||0,0,255)):0;
+// how bright a whole set of lights is, as one grey light: the area is small, so only all of it together can flash
+const whole=o=>Math.round(Math.pow(o.reduce((q,c)=>q+Math.pow(Math.max(c>>16&255,c>>8&255,c&255)/255,.6),0)/(o.length||1),1/.6)*255)*0x10101;
+const show=()=>{const [w,h,d]=size();if(!w)return;const top=(window.CLIP?24:w<700*d?66:70)*d,x0=w*.06,x1=w*.94,y0=top,y1=h-18*d,L=2*(y1-y0)+(x1-x0),r=Math.max(1.6*d,L/A*.34);
+ for(let i=0;i<A;i++){let s=(i+.5)/A*L,x,y;if(s<y1-y0){x=x0;y=y1-s}else if(s<y1-y0+x1-x0){x=x0+s-(y1-y0);y=y0}else{x=x1;y=y0+s-(y1-y0)-(x1-x0)}led(x,y,r,outs[0][i])}
+ const bw=(x1-x0)*.8,cw=bw/25.5,bx=(x0+x1-bw)/2,R=cw*.38,ry=[y0+(y1-y0)*.42,y0+(y1-y0)*.66];for(let q=0;q<4;q++){const ox=bx+(q%2)*13.5*cw,yy=ry[q>>1];cx.fillStyle='#15171c';cx.fillRect(ox-cw*.2,yy-cw*.9,cw*12.4,cw*1.8);for(let j=0;j<12;j++)led(ox+(j+.5)*cw,yy,R,outs[1][q*12+j])}
+ if(window.CLIP)return;cx.fillStyle='#b4b6bd';cx.textAlign='center';cx.font=`${13*d}px Inter,system-ui,sans-serif`;cx.fillText('WLED strip',w/2,y0+r*2+20*d);cx.fillText('Four pixel bars',w/2,ry[1]+cw*.9+24*d)};
+// Which settings change this effect at all: only those are shown.
+let on={};
+const trace=(p,c)=>{const s={},f=SETS[1],o=[];for(let i=0;i<50;i++){const T=i*.13,kk=(T*1.6)%1;const r=fx.tick(f,{_time:T,_dt:.13,_bpm:100,_beat:kk,_beatPos:T*1.6,_beatCount:Math.floor(T*1.6),_fade:1,_runs:0},{look:{colors:c.map(n=>({r:COL[n]>>16&255,g:COL[n]>>8&255,b:COL[n]&255})),dimmer:1,ownColors:3}},p,s,snd(fx)?{audio:{level:1-kk,peak:1-kk,bands:Array.from({length:16},(x,b)=>cl((1-kk)*(1-b/20))),maxHz:5000}}:{})||[];o.push(r.map(px).join())}return o.join('|')};
+const uses=()=>{const c=['pink','blue','amber'],base=trace(P,c);on={};c.forEach((x,i)=>{const d=[...c];d[i]='green';on['c'+i]=trace(P,d)!=base});for(const [k,v] of [['speed',P.speed>128?40:220],['intensity',P.intensity>128?40:220],['palette',P.palette==6?11:6]])on[k]=trace({...P,[k]:v},c)!=base};
+const panel=()=>{let h='';uses();for(let i=0;i<3;i++)if(on['c'+i])h+=line('Colour '+(i+1),sws(i,cols[i],i?'None':''));
+ for(const [n,l] of [['speed','Speed'],['intensity','Intensity']])if(on[n])h+=line(l,`<input type="range" id="c_${n}" data-r="${n}" min="0" max="255" step="1" value="${P[n]}"><output id="o_${n}">${P[n]}</output>`,'c_'+n);
+ if(on.palette)h+=line('Palette',`<select class="sel" id="c_palette" data-r="palette">${PAL.map(([v,l])=>`<option value="${v}"${v==P.palette?' selected':''}>${esc(l)}</option>`).join('')}</select>`,'c_palette');h+=line('Option',`<select class="sel" id="c_option" data-r="option">${[[0,'None'],[64,'Mirror'],[128,'Reverse'],[192,'Both']].map(([v,l])=>`<option value="${v}"${v==P.option?' selected':''}>${l}</option>`).join('')}</select>`,'c_option');
+ $('ctl').innerHTML=h;$('nm').textContent=nm(fx);$('sub').textContent=(fx.description||'').replace(/^From WLED: */,'').replace(/^./,c=>c.toUpperCase())+'.';$('pick').value=k;ov.setAttribute('aria-label','A drawn LED strip round a frame and four pixel bars inside it, playing '+nm(fx));
+ $('say').textContent=snd(fx)?'Follows the audio input. Here it follows a made-up beat.':'This drawing plays qlcconsole\'s version on both. In a show, the WLED runs its own.'};
+const pick=i=>{k=i;fx=SC[k];sts=[{},{}];keep.slow=1;t0=t;P={speed:128,intensity:128,palette:0,option:0,...(window.WSET||{})[key(fx)]};cols=['pink','',''];if(nm(fx)=='Chase')P.palette=6;if(/rainbow|pride|colorwaves|pacifica/i.test(nm(fx)))P.palette=/pacifica/i.test(nm(fx))?0:11;for(let j=0;j<60;j++)step(1/30);panel();show()};
+const ORD=SC.map((f,i)=>i).sort((a,b)=>nm(SC[a]).localeCompare(nm(SC[b])));
+$('pick').innerHTML=[['WLED\'s effects',i=>!snd(SC[i])],['That follow the sound',i=>snd(SC[i])]].map(([l,q])=>`<optgroup label="${l}">${ORD.filter(q).map(i=>`<option value="${i}">${esc(nm(SC[i]))}</option>`).join('')}</optgroup>`).join('');
+const go=d=>{const o=[...$('pick').options],i=o.findIndex(x=>x.value==k);pick(+o[(i+d+o.length)%o.length].value)};
+$('pick').onchange=e=>pick(+e.target.value);$('next').onclick=()=>go(1);$('prev').onclick=()=>go(-1);
+$('ctl').onclick=e=>{const b=e.target.closest('button');if(!b)return;cols[+b.dataset.c]=b.dataset.n;panel();$('ctl').querySelector(`[data-c="${b.dataset.c}"][data-n="${b.dataset.n}"]`)?.focus({preventScroll:true});if(!playing){step(.001);show()}};
+$('ctl').oninput=e=>{const r=e.target.dataset.r;if(!r)return;P[r]=+e.target.value;keep.free=1;if($('o_'+r))$('o_'+r).textContent=P[r];if(r=='palette'){panel();$('c_palette').focus({preventScroll:true})}if(!playing){step(.001);show()}};
+pick(Math.max(0,SC.findIndex(f=>key(f)==(wanted||'pacifica'))));start();
+
+}
+</script></body></html>
