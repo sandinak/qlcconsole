@@ -29,6 +29,7 @@
 #include "outputpatch.h"
 #include "fixture.h"
 #include "doc.h"
+#include "qlcfile.h"
 
 #define KXMLQLCNetworkNode              QStringLiteral("Node")
 #define KXMLQLCNetworkNodeName          QStringLiteral("Name")
@@ -365,8 +366,8 @@ bool NetworkTopology::loadXML(QXmlStreamReader &root, Doc *doc)
             nattrs.hasAttribute(KXMLQLCNetworkNodePosY))
         {
             node.placed = true;
-            node.posX = nattrs.value(KXMLQLCNetworkNodePosX).toString().toDouble();
-            node.posY = nattrs.value(KXMLQLCNetworkNodePosY).toString().toDouble();
+            node.posX = QLCFile::number(nattrs.value(KXMLQLCNetworkNodePosX));
+            node.posY = QLCFile::number(nattrs.value(KXMLQLCNetworkNodePosY));
         }
         if (nattrs.hasAttribute(KXMLQLCNetworkNodeLocked))
             node.locked = (nattrs.value(KXMLQLCNetworkNodeLocked).toString() == "true");
@@ -395,9 +396,9 @@ bool NetworkTopology::loadXML(QXmlStreamReader &root, Doc *doc)
                         QXmlStreamAttributes rattrs = root.attributes();
                         port.receiver.placed = true;
                         if (rattrs.hasAttribute(KXMLQLCNetworkReceiverPosX))
-                            port.receiver.posX = rattrs.value(KXMLQLCNetworkReceiverPosX).toString().toDouble();
+                            port.receiver.posX = QLCFile::number(rattrs.value(KXMLQLCNetworkReceiverPosX));
                         if (rattrs.hasAttribute(KXMLQLCNetworkReceiverPosY))
-                            port.receiver.posY = rattrs.value(KXMLQLCNetworkReceiverPosY).toString().toDouble();
+                            port.receiver.posY = QLCFile::number(rattrs.value(KXMLQLCNetworkReceiverPosY));
 
                         while (root.readNextStartElement())
                         {

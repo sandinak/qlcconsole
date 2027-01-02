@@ -42,6 +42,7 @@
 #include "sortmemory.h"
 #include "treefold.h"
 #include "vcsliderproperties.h"
+#include "treecolumns.h"
 #include "functionselection.h"
 #include "vcslider.h"
 #include "fixture.h"
@@ -1082,7 +1083,7 @@ void VCSliderProperties::slotLevelByGroupClicked()
 
 void VCSliderProperties::slotItemExpanded()
 {
-    m_levelList->header()->resizeSections(QHeaderView::ResizeToContents);
+    TreeColumns::fitSoon(m_levelList);
 }
 
 void VCSliderProperties::slotMonitorCheckClicked(bool checked)

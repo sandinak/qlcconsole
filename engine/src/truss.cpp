@@ -11,6 +11,7 @@
 
 #include "truss.h"
 #include "doc.h"
+#include "qlcfile.h"
 
 #define KXMLTruss           QStringLiteral("Truss")
 #define KXMLTrussID         QStringLiteral("ID")
@@ -142,29 +143,29 @@ bool Truss::loadXML(QXmlStreamReader &root)
     m_name    = attrs.value(KXMLTrussName).toString();
     m_type    = stringToType(attrs.value(KXMLTrussType).toString());
     m_profile = stringToProfile(attrs.value(KXMLTrussProfile).toString());
-    m_length  = attrs.value(KXMLTrussLength).toFloat();
-    m_width   = attrs.value(KXMLTrussWidth).toFloat();
+    m_length  = float(QLCFile::number(attrs.value(KXMLTrussLength)));
+    m_width   = float(QLCFile::number(attrs.value(KXMLTrussWidth)));
 
-    float ox = attrs.value(KXMLTrussOriginX).toFloat();
-    float oy = attrs.value(KXMLTrussOriginY).toFloat();
-    float oz = attrs.value(KXMLTrussOriginZ).toFloat();
+    float ox = float(QLCFile::number(attrs.value(KXMLTrussOriginX)));
+    float oy = float(QLCFile::number(attrs.value(KXMLTrussOriginY)));
+    float oz = float(QLCFile::number(attrs.value(KXMLTrussOriginZ)));
     m_origin  = QVector3D(ox, oy, oz);
 
-    setDirection(QPointF(attrs.value(KXMLTrussDirX).toFloat(),
-                         attrs.value(KXMLTrussDirY).toFloat()));
+    setDirection(QPointF(float(QLCFile::number(attrs.value(KXMLTrussDirX))),
+                         float(QLCFile::number(attrs.value(KXMLTrussDirY)))));
     m_locked = (attrs.value(KXMLTrussLocked).toString() == "true");
     m_layerId = attrs.value(KXMLTrussLayerId).toUInt();
     m_groupId = attrs.value(KXMLTrussGroupId).toUInt();
     if (attrs.hasAttribute(QStringLiteral("ParentTruss")))
     {
         m_parentTrussId = attrs.value(QStringLiteral("ParentTruss")).toUInt();
-        m_parentOffset  = attrs.value(QStringLiteral("ParentOffset")).toFloat();
+        m_parentOffset  = float(QLCFile::number(attrs.value(QStringLiteral("ParentOffset"))));
         if (attrs.hasAttribute(QStringLiteral("BarFace")))
         {
             m_barFace       = attrs.value(QStringLiteral("BarFace")).toInt();
-            m_barStandoff   = attrs.value(QStringLiteral("BarStandoff")).toFloat();
+            m_barStandoff   = float(QLCFile::number(attrs.value(QStringLiteral("BarStandoff"))));
             m_barRun        = attrs.value(QStringLiteral("BarRun")).toInt();
-            m_barCrossShift = attrs.value(QStringLiteral("BarCross")).toFloat();
+            m_barCrossShift = float(QLCFile::number(attrs.value(QStringLiteral("BarCross"))));
         }
         else
         {
@@ -172,7 +173,7 @@ bool Truss::loadXML(QXmlStreamReader &root)
             // straight-down offset → Bottom face + standoff; a Vertical bar was a
             // hanging drop, everything else ran along the truss.
             m_barFace     = FaceBottom;
-            m_barStandoff = attrs.value(QStringLiteral("ParentDrop")).toFloat();
+            m_barStandoff = float(QLCFile::number(attrs.value(QStringLiteral("ParentDrop"))));
             m_barRun      = (m_type == Vertical) ? RunDrop : RunAlong;
         }
     }
@@ -184,12 +185,12 @@ bool Truss::loadXML(QXmlStreamReader &root)
     if (attrs.hasAttribute(QStringLiteral("SockColour")))
         setSockColour(QColor(attrs.value(QStringLiteral("SockColour")).toString()));
     if (attrs.hasAttribute(QStringLiteral("SockFrom")))
-        m_sockFrom = attrs.value(QStringLiteral("SockFrom")).toFloat();
+        m_sockFrom = float(QLCFile::number(attrs.value(QStringLiteral("SockFrom"))));
     if (attrs.hasAttribute(QStringLiteral("SockTo")))
-        m_sockTo = attrs.value(QStringLiteral("SockTo")).toFloat();
+        m_sockTo = float(QLCFile::number(attrs.value(QStringLiteral("SockTo"))));
     m_sockPattern = attrs.value(QStringLiteral("SockPattern")).toString();
     if (attrs.hasAttribute(QStringLiteral("SockPatternOpacity")))
-        setSockPatternOpacity(attrs.value(QStringLiteral("SockPatternOpacity")).toFloat());
+        setSockPatternOpacity(float(QLCFile::number(attrs.value(QStringLiteral("SockPatternOpacity")))));
 
     root.skipCurrentElement();
     return true;

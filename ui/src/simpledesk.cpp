@@ -1524,11 +1524,11 @@ void SimpleDesk::slotSelectPlayback(uint pb)
 {
     //qDebug() << Q_FUNC_INFO;
 
-    if (m_selectedPlayback != UINT_MAX)
-        m_playbackSliders[m_selectedPlayback]->setSelected(false);
-
-    if (pb != UINT_MAX)
-        m_playbackSliders[pb]->setSelected(true);
+    // A narrower window has fewer of them (resizeEvent()).
+    if (PlaybackSlider *was = m_playbackSliders.value(int(m_selectedPlayback), nullptr))
+        was->setSelected(false);
+    if (PlaybackSlider *now = m_playbackSliders.value(int(pb), nullptr))
+        now->setSelected(true);
     m_selectedPlayback = pb;
 
     CueStack* cueStack = m_engine->cueStack(pb);
@@ -1794,9 +1794,8 @@ void SimpleDesk::slotCueStackStarted(uint stack)
     if (stack != m_selectedPlayback)
         return;
 
-    PlaybackSlider* slider = m_playbackSliders[m_selectedPlayback];
-    Q_ASSERT(slider != NULL);
-    if (slider->value() == 0)
+    PlaybackSlider* slider = m_playbackSliders.value(int(m_selectedPlayback), nullptr);
+    if (slider != NULL && slider->value() == 0)
         slider->setValue(UCHAR_MAX);
     updateCueStackButtons();
 }
@@ -1807,9 +1806,8 @@ void SimpleDesk::slotCueStackStopped(uint stack)
     if (stack != m_selectedPlayback)
         return;
 
-    PlaybackSlider* slider = m_playbackSliders[m_selectedPlayback];
-    Q_ASSERT(slider != NULL);
-    if (slider->value() != 0)
+    PlaybackSlider* slider = m_playbackSliders.value(int(m_selectedPlayback), nullptr);
+    if (slider != NULL && slider->value() != 0)
         slider->setValue(0);
     updateCueStackButtons();
 }
@@ -2149,7 +2147,7 @@ void SimpleDesk::resizeEvent(QResizeEvent *ev)
 
     uint currPlayback = m_playbacksPerPage;
     // always have playback sliders to fill half of the window
-    m_playbacksPerPage = (newSize.width() / 2) / 42;
+    m_playbacksPerPage = uint(qMax(1, (newSize.width() / 2) / 42));
 
     //qDebug() << "Old playback per page:" << currPlayback << ", new value:" << m_playbacksPerPage;
 
@@ -2187,6 +2185,10 @@ void SimpleDesk::resizeEvent(QResizeEvent *ev)
                 m_playbackGroup->layout()->removeWidget(slider);
                 delete slider;
             }
+            // The one selected went with them: the last one left is, or the
+            // next click there, or the next show, reached for a slider gone.
+            if (m_selectedPlayback != UINT_MAX && m_selectedPlayback >= uint(m_playbackSliders.count()))
+                slotSelectPlayback(uint(m_playbackSliders.count() - 1));
         }
     }
 

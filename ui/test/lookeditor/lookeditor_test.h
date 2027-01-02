@@ -94,6 +94,8 @@ private slots:
      *  "mine" mark and the palette mark, "based on Color Chase" with what
      *  differs on hover; one of the show's is copied in when picked. */
     void anEffectSaysWhereItCameFrom();
+    void anEffectGoesToAnotherComputer();
+    void editingOneOfOursMakesACopy();
     /** Runs: Loop | Once | N times, At the end: Hold | Release, Length --
      *  on every effect, kept on the look. */
     void anyEffectRunsOnceOrNTimes();

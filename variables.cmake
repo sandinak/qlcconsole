@@ -62,7 +62,9 @@ endif()
 # release whose fixes the fork carries (4.14.4 since 0.3.1; docs/dev/UPSTREAM.md).
 # N is the number of commits on top of the original QLC+_4.14.2 fork point --
 # still counted from there when the base moves, so build numbers never go
-# backwards (4.14.4 came in as cherry-picks, not as an ancestor). SemVer
+# backwards (4.14.4 came in as cherry-picks, not as an ancestor) -- plus a fixed
+# 100, so that none is below a build handed out before (8949);
+# platforms/linux/make-pi-deb.sh counts the same way. SemVer
 # build metadata, not a pre-release: qlcconsole isn't "less than" the base
 # it tracks, just iterating on top of it. N is git-derived so it moves with
 # the tree instead of needing a manual bump; falls back to "0" outside a
@@ -79,7 +81,7 @@ if(GIT_EXECUTABLE)
         RESULT_VARIABLE _qlcconsole_rev_result
     )
     if(_qlcconsole_rev_result EQUAL 0 AND NOT _qlcconsole_rev STREQUAL "")
-        set(QLCCONSOLE_REV "${_qlcconsole_rev}")
+        math(EXPR QLCCONSOLE_REV "${_qlcconsole_rev} + 100")
     endif()
 endif()
 set(APPVERSION "${QLC_BASE_VERSION}+qlcconsole.${QLCCONSOLE_REV}")

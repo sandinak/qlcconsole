@@ -49,6 +49,9 @@ namespace
 const qint64 NotOlaRecheckMs = 5 * 60 * 1000;
 /* The connection settings ask as an address is typed: not again sooner. */
 const qint64 ProbeAgainMs = 3000;
+/** Questions a node has waiting at a time (what the network layer keeps open
+    to one host): more would only spend their 3 s in line. */
+const int AskedAtOnce = 6;
 
 /* The name each protocol's plugin has in olad (its universe_plugin_list). */
 QString olaPluginName(OlaNodeCheck::Protocol p)
@@ -441,28 +444,42 @@ void OlaNodeCheck::fetch(const QString &ip)
             const QJsonArray unis = list.value(QStringLiteral("universes")).toArray();
             // Each is a question of its own: no node here has more.
             for (const QJsonValue &v : unis)
-                if (ids.size() < 512)
+                if (ids.size() < m_mostUniverses)
                     ids << v.toObject().value(QStringLiteral("id")).toInt();
             if (ids.isEmpty())
             {
                 finish(ip, true);
                 return;
             }
-            m_reads[ip].pending = ids.size();
-            foreach (int id, ids)
-                get(ip, QStringLiteral("/json/universe_info?id=%1").arg(id),
-                    [this, ip](bool ok, const QJsonObject &info) {
-                    if (m_reads.contains(ip) == false)
-                        return;
-                    Read &r = m_reads[ip];
-                    if (ok)
-                        r.universes << info;
-                    else
-                        r.failed = true;
-                    if (--r.pending == 0)
-                        finish(ip, r.failed == false);
-                });
+            m_reads[ip].toAsk = ids;
+            for (int i = 0; i < AskedAtOnce; ++i)
+                askNext(ip);
         });
+    });
+}
+
+void OlaNodeCheck::askNext(const QString &ip)
+{
+    Read &r = m_reads[ip];
+    if (r.toAsk.isEmpty())
+        return;
+    ++r.pending;
+    get(ip, QStringLiteral("/json/universe_info?id=%1").arg(r.toAsk.takeFirst()),
+        [this, ip](bool ok, const QJsonObject &info) {
+        if (m_reads.contains(ip) == false)
+            return;
+        Read &r = m_reads[ip];
+        --r.pending;
+        if (ok)
+            r.universes << info;
+        else
+        {
+            r.failed = true;
+            r.toAsk.clear();
+        }
+        askNext(ip);
+        if (r.pending == 0)
+            finish(ip, r.failed == false);
     });
 }
 

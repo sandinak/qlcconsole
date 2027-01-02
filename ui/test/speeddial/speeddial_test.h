@@ -29,6 +29,8 @@ class SpeedDial_Test final : public QObject
 private slots:
     void initial();
     void setValue();
+    /** A speed too short to be seen, or none, keeps no timer running */
+    void aSpeedOfNoLengthDoesNotTick();
 };
 
 #endif

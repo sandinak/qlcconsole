@@ -25,6 +25,7 @@
 
 #include "powerdistribution.h"
 #include "fixturepower.h"
+#include "qlcfile.h"
 #include "qlcfixturemode.h"
 #include "qlcfixturedef.h"
 #include "qlcphysical.h"
@@ -176,25 +177,25 @@ bool PowerDistribution::loadXML(QXmlStreamReader &root, Doc *doc)
         PowerSource src;
         QXmlStreamAttributes sattrs = root.attributes();
         if (sattrs.hasAttribute(KXMLQLCPowerSourceVoltage))
-            src.voltage = sattrs.value(KXMLQLCPowerSourceVoltage).toString().toDouble();
+            src.voltage = QLCFile::number(sattrs.value(KXMLQLCPowerSourceVoltage));
         if (sattrs.hasAttribute(KXMLQLCPowerSourceConnector))
             src.connector = sattrs.value(KXMLQLCPowerSourceConnector).toString();
         if (sattrs.hasAttribute(KXMLQLCPowerSourceVA))
-            src.vaRating = sattrs.value(KXMLQLCPowerSourceVA).toString().toDouble();
+            src.vaRating = QLCFile::number(sattrs.value(KXMLQLCPowerSourceVA));
         if (sattrs.hasAttribute(KXMLQLCPowerSourceType))
             src.type = sattrs.value(KXMLQLCPowerSourceType).toString().toInt();
         else if (src.vaRating > 0.0)
             src.type = PowerSource::Battery;   // migrate pre-Type UPS sources
         if (sattrs.hasAttribute(KXMLQLCPowerSourceRuntimeM))
-            src.runtimeMinutes = sattrs.value(KXMLQLCPowerSourceRuntimeM).toString().toDouble();
+            src.runtimeMinutes = QLCFile::number(sattrs.value(KXMLQLCPowerSourceRuntimeM));
         if (sattrs.hasAttribute(KXMLQLCPowerSourceRuntimeW))
-            src.runtimeWatts = sattrs.value(KXMLQLCPowerSourceRuntimeW).toString().toDouble();
+            src.runtimeWatts = QLCFile::number(sattrs.value(KXMLQLCPowerSourceRuntimeW));
         if (sattrs.hasAttribute(KXMLQLCPowerSourcePosX) &&
             sattrs.hasAttribute(KXMLQLCPowerSourcePosY))
         {
             src.placed = true;
-            src.posX = sattrs.value(KXMLQLCPowerSourcePosX).toString().toDouble();
-            src.posY = sattrs.value(KXMLQLCPowerSourcePosY).toString().toDouble();
+            src.posX = QLCFile::number(sattrs.value(KXMLQLCPowerSourcePosX));
+            src.posY = QLCFile::number(sattrs.value(KXMLQLCPowerSourcePosY));
         }
         if (sattrs.hasAttribute(KXMLQLCPowerSourceLocked))
             src.locked = (sattrs.value(KXMLQLCPowerSourceLocked).toString() == "true");
@@ -214,9 +215,9 @@ bool PowerDistribution::loadXML(QXmlStreamReader &root, Doc *doc)
                 PowerCircuit cir;
                 QXmlStreamAttributes cattrs = root.attributes();
                 if (cattrs.hasAttribute(KXMLQLCPowerCircuitVoltage))
-                    cir.voltage = cattrs.value(KXMLQLCPowerCircuitVoltage).toString().toDouble();
+                    cir.voltage = QLCFile::number(cattrs.value(KXMLQLCPowerCircuitVoltage));
                 if (cattrs.hasAttribute(KXMLQLCPowerCircuitRated))
-                    cir.ratedAmps = cattrs.value(KXMLQLCPowerCircuitRated).toString().toDouble();
+                    cir.ratedAmps = QLCFile::number(cattrs.value(KXMLQLCPowerCircuitRated));
                 if (cattrs.hasAttribute(KXMLQLCPowerCircuitDerate))
                     cir.deratePercent = cattrs.value(KXMLQLCPowerCircuitDerate).toString().toInt();
                 if (cattrs.hasAttribute(KXMLQLCPowerCircuitDemand))

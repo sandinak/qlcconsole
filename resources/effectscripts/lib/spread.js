@@ -87,6 +87,20 @@ var SPREAD = (function() {
         return Math.max(0, Math.min(1, frac)) * spread;
     };
 
+    /** How lit a light is by a ring of light passing over it (Ring), 0..1:
+     *  @p behind, how far the ring's front has gone past it (metres; below 0
+     *  it has not come yet), and the ring's @p width. @p soft 0: a hard
+     *  front with its light dying away behind it, a stomp; 1: up and down
+     *  again evenly, a heartbeat. */
+    S.ring = function(behind, width, soft) {
+        var x = behind / width;
+        if (!(x >= 0) || x >= 1)
+            return 0;
+        var rise = 0.5 * soft;
+        var u = x < rise ? x / rise : (1 - x) / (1 - rise);
+        return u * u * (3 - 2 * u);
+    };
+
     /** Head @p i's partner across the target's line, -1 without one. */
     S.mirrorOf = function(fixtures, i) {
         var m = S.num(fixtures[i].mirrorOf, -1);

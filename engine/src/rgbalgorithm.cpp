@@ -40,14 +40,8 @@ RGBAlgorithm::RGBAlgorithm(Doc * doc)
 
 void RGBAlgorithm::setColors(QVector<QColor> colors)
 {
-    int nCols = acceptColors();
-    m_colors.clear();
-
-    for (int i = 0; i < nCols; i++)
-    {
-        if (i < colors.count())
-            m_colors.append(colors.at(i));
-    }
+    // (a script says how many: any number at all)
+    m_colors = colors.first(qBound(qsizetype(0), qsizetype(acceptColors()), colors.count()));
 }
 
 QColor RGBAlgorithm::getColor(uint i) const

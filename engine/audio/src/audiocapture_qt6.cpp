@@ -75,18 +75,18 @@ bool AudioCaptureQt6::initialize()
         }
     }
 
-    m_format.setSampleRate(m_sampleRate);
-    m_format.setChannelCount(m_channels);
-    m_format.setSampleFormat(QAudioFormat::Int16);
-    //m_format.setCodec("audio/pcm");
-
-    if (!audioDevice.isFormatSupported(m_format))
+    if (audioDevice.isNull())
     {
-        qWarning() << "Requested format not supported - trying to use nearest";
-        m_format = audioDevice.preferredFormat(); // nearestFormat(m_format);
-        m_channels = m_format.channelCount();
-        m_sampleRate = m_format.sampleRate();
+        qWarning() << "[AudioCapture] No audio input on this computer";
+        return false;
     }
+    m_format = formatFor(audioDevice, int(m_sampleRate), int(m_channels));
+    if (!m_format.isValid())
+    {
+        qWarning() << "[AudioCapture] No format to read from" << audioDevice.description();
+        return false;
+    }
+    setFormat(uint(m_format.sampleRate()), uint(m_format.channelCount()));
 
     Q_ASSERT(m_audioSource == NULL);
 
@@ -98,6 +98,8 @@ bool AudioCaptureQt6::initialize()
         return false;
     }
 
+    m_sourceVolume = m_volume;
+    m_audioSource->setVolume(m_sourceVolume);
     m_input = m_audioSource->start();
 
     if (m_audioSource->state() == QAudio::StoppedState)
@@ -121,6 +123,56 @@ void AudioCaptureQt6::uninitialize()
     m_audioSource->stop();
     delete m_audioSource;
     m_audioSource = NULL;
+    m_input = NULL;
+}
+
+QAudioFormat AudioCaptureQt6::formatFor(const QAudioDevice &device, int rate, int channels)
+{
+    QAudioFormat format;
+    format.setSampleRate(rate);
+    format.setChannelCount(channels);
+    format.setSampleFormat(QAudioFormat::Int16);
+    if (device.isFormatSupported(format))
+        return format;
+
+    qWarning() << "[AudioCapture]" << device.description() << "doesn't give" << rate << "Hz," << channels
+               << "channel(s), 16 bits: taking what it gives," << device.preferredFormat();
+    format = device.preferredFormat();
+    format.setSampleFormat(QAudioFormat::Int16);
+    return device.isFormatSupported(format) ? format : device.preferredFormat();
+}
+
+bool AudioCaptureQt6::toInt16(const char *data, QAudioFormat::SampleFormat format, int samples, int16_t *out)
+{
+    switch (format)
+    {
+        case QAudioFormat::Int16:
+            memcpy(out, data, size_t(samples) * sizeof(int16_t));
+            return true;
+        case QAudioFormat::UInt8:
+            for (int i = 0; i < samples; i++)
+                out[i] = int16_t((int(uchar(data[i])) - 128) * 256);
+            return true;
+        case QAudioFormat::Int32:
+            for (int i = 0; i < samples; i++)
+            {
+                qint32 v;
+                memcpy(&v, data + size_t(i) * sizeof(v), sizeof(v));
+                out[i] = int16_t(v / 65536);
+            }
+            return true;
+        case QAudioFormat::Float:
+            for (int i = 0; i < samples; i++)
+            {
+                float v;
+                memcpy(&v, data + size_t(i) * sizeof(v), sizeof(v));
+                // Not a number: silence
+                out[i] = v == v ? int16_t(qBound(-1.0f, v, 1.0f) * 32767.0f) : int16_t(0);
+            }
+            return true;
+        default:
+            return false;
+    }
 }
 
 qint64 AudioCaptureQt6::latency() const
@@ -130,12 +182,8 @@ qint64 AudioCaptureQt6::latency() const
 
 void AudioCaptureQt6::setVolume(qreal volume)
 {
-    if (volume == m_volume)
+    if (volume == m_volume.exchange(volume))
         return;
-
-    m_volume = volume;
-    if (m_audioSource != NULL)
-        m_audioSource->setVolume(volume);
 
     emit volumeChanged(volume * 100.0);
 }
@@ -153,7 +201,16 @@ bool AudioCaptureQt6::readAudio(int maxSize)
     if (m_audioSource == NULL || m_input == NULL)
         return false;
 
-    int bufferSize = maxSize * sizeof(*m_audioBuffer);
+    const double volume = m_volume;
+    if (volume != m_sourceVolume)
+    {
+        m_sourceVolume = volume;
+        m_audioSource->setVolume(volume);
+    }
+
+    const int bufferSize = maxSize * m_format.bytesPerSample();
+    if (bufferSize <= 0)
+        return false;
 
     m_currentReadBuffer += m_input->readAll();
 
@@ -171,7 +228,7 @@ bool AudioCaptureQt6::readAudio(int maxSize)
     if (frames > 2)
         m_currentReadBuffer.remove(0, (frames - 1) * bufferSize);
 
-    memcpy(m_audioBuffer, m_currentReadBuffer.constData(), bufferSize);
+    toInt16(m_currentReadBuffer.constData(), m_format.sampleFormat(), maxSize, m_audioBuffer);
     m_currentReadBuffer.remove(0, bufferSize);
     return true;
 }

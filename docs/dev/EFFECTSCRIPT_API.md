@@ -44,7 +44,7 @@ A Generator is a `.js` file returning one `effect` manifest object:
 ```js
 (function() {
     var effect = new Object;
-    effect.apiVersion  = 1;
+    effect.apiVersion  = 2;                  // "API versions", below
     effect.name        = "My Effect";        // shown in the effect picker
     effect.description = "One-line tooltip";
     effect.notes       = "Longer help text shown in the look editor panel";
@@ -68,6 +68,41 @@ trailing `()` with no semicolon issues). Standard JS is available; there is **no
 
 ---
 
+### API versions
+
+`effect.apiVersion` is the version of this API the script was written for. An
+app with an older one refuses it ("it needs a newer qlcconsole") where it
+would run it without what it asks for and light nothing. Say the lowest one
+that has everything the script uses:
+
+| Version | Release | Brought |
+|---|---|---|
+| 1 | 0.6 and before | Everything not named below |
+| 2 | 0.7 | Manifest: `startPoint`, `runSteps`, `colourNames`, `mirrorPairs`, `playsPalettes`, `catches`, `floorFollow`. Fixtures: `ownStrobe`, `isLaser`, `mirrorOf`, `floorLevel`, `floorZ`, the tags `"laser"`, `"fixed"`, `"floor"` and `"strobe"`. Inputs: `_runs`, `_cycles`, `_ended`, `_seed`, `_timeRate`, `_dt`, `_startFrom` / `_startOrder` / `_startFar`, `_caught`. Answers: `mix`, `strobe`, `pattern`. Parameters: `tune`, `warnAbove`. |
+| 3 | 0.8 | Manifest: `shadow`. Inputs: `_shadow`. |
+
+0.6 reads only whether there is a version at all, so it still runs a script
+that says 2, without those.
+
+**What is released stays.** People's shows, My Effects and the files they give
+each other name a script, its settings, and an option by its number. So an
+effect that shipped is not removed or renamed (`effect.hidden` takes it out of
+the lists), a setting keeps its name (a better one lists the old in
+`aliases`), its default and at least its range, and new options go at the end.
+`EffectFile_Test::whatIsReleasedStays` checks that against
+`engine/test/effectfile/promise.txt`.
+
+**Adding to the API:** the first change after a release that brings something
+new raises `EffectScript::ApiVersion` and adds a row here. Each new name goes
+into `engine/test/effectfile/api.txt` with that version, and the scripts that
+use it say it. `EffectFile_Test::aScriptSaysTheApiItUses` fails until they do.
+
+Some of version 2 is there for one effect each, and the work is done in the
+app, not in the script: `playsPalettes` (Palette Steps), `catches` (Catch),
+`floorFollow` (Followspot), `mirrorPairs` (Fire Spread, Spell Spread) and the
+number answers (`__packedAnswers`). They stay for as long as those effects do,
+but may grow with them: a script of your own is better off with the rest.
+
 ## 3. Manifest fields
 
 All manifest fields are optional except `name` and `tick`. Declaring a field is
@@ -84,6 +119,8 @@ how it shows up in the look editor and how the host knows what to inject.
 | `cycleParam` | string | The script is a **wave**: names the param that sets its cycles per second (per beat on a speed master), e.g. `"rate"`. Run Once or N times, the host plays whole cycles at that rate -- `inputs._time` stops exactly on the end of the last one, so the wave ends where it began (a sine Breathe on its floor) -- and the look editor's Length is one cycle (it sets the param to 1 / length). Omitted: a run lasts the cue's time or the set Length. |
 | `runSteps` | object | The script plays in **steps**, each whole in itself (a zip, a flash): `{ rate, timing, division, perBeat }` names the params for its steps a second, whether it is on the beat (0 = on it) and how often, and lists the steps a beat for each `division`. A matrix script on `MATRIX.clock()` uses `MATRIX.runSteps()`. Run Once or N times with its Length on auto, the host plays that many steps from the moment it starts: `inputs._time`, `_beat`, `_beatCount` and `_beatPos` count from there and stop at the end of the last, and `inputs._runs` is how many. The script shows nothing outside them (`MATRIX.clock().off`). A set Length plays for that time instead. Matrix Zips and Matrix Strobe use it. |
 | `targetDistance` | bool | The script spreads **out from a point**: each fixture gets `fromTarget`, how far it stands from the look's Aim target on the floor (metres; centre stage when the look has no Aim; each pixel of a pixel fixture by its own place), and inputs carry `_fromTargetFar` (the farthest head's) and `_targetAimed` (an Aim target was found). Worked out only when the heads, where they stand or the target change. Fire Spread and Spell Spread use it. |
+| `startPoint` | bool | The script measures from **where it starts, which may be walking**: the look's Aim target where it stands now (a follow spot on it, a recorded move), centre stage when the look has no Aim. Not a property a head, as `targetDistance` gives, but blocks of numbers, so a big rig can follow a moving person fifty times a second: `inputs._startFrom` (each head's distance on the floor, metres), `_startOrder` (the heads nearest first, to look only at those a front is on), `_startFar` and `_targetAimed`. The blocks are made new when the start or the heads move and never changed: keep the one a wave set out with and it stays where it was. The layer page offers **Starts from**, as it does for `targetDistance`. Ring uses it. |
+| `colourNames` | string[2] | What the effect calls its first and second colour, e.g. `["Ring", "Tail"]`: the layer page shows a button for each, always, and picking one gives the effect that colour of its own. |
 | `floorFollow` | bool | The script brings up the **floor lights under the look's Aim target** (the follow spot's subject; `FloorFollow`): the fixture type `"floor"` lets through lights that cannot point and stand in or on what people walk on (a riser or step, a deck, the floor), only while the look's `floorLights` is not 0, and each such cell gets `floorLevel`, 0..1, from its floor distance to the target by `floorLights` and `floorRadius` (cm). A pixel fixture's heads each by their own place. Worked out again when the subject, the heads or the settings change. `followspot.js` uses it. |
 | `catches` | bool | The script answers **moving lights' beams, or a person** (`LightCatch`, docs/design/CATCH.md): each tick it gets `inputs._caught`, how much of a beam is on each head and its colour, and `inputs._dt`. The host reads two of the script's own parameters: `catches` (0 the beams of the layer's moving lights, as 1 when it has none; 1 every one in the show that moves, not a parked wash; 2 the layer's Aim target, a person) and `reach` (percent of each light's own pool). What it answers as `dimmer` or `level` is a share of the light's level as that fades with its cue, never part way over it. Use it with the fixture type `"fixed"`. `catch.js` and `catch-color.js` use it. |
 | `shadow` | bool | The script throws **a person's shadow** on the scenery (`ShadowCast`, docs/design/SHADOW.md): each tick it gets `inputs._shadow`, what part each head plays. The host works out which light throws it and where the person has to stand from two of the script's own parameters, `height` (cm, from the stage deck to the top of the shadow) and `what` (0 one light, 1 the layer's colour in three parts from three), the look's Aim target and the plot, when one of them changes and not each tick; the layer page shows the mark. What it answers as `dimmer` or `level` is a share of the light's level, as with `catches`. Use it with the fixture type `"fixed"`. `shadow.js` uses it. |
@@ -96,7 +133,7 @@ how it shows up in the look editor and how the host knows what to inject.
 | `author` | string | Credit. |
 | `fixtureTypes` | string[] | Capability tags the effect targets: `"moving"`/`"mover"`/`"pantilt"`, `"rgb"`/`"rgbw"`/`"color"`, `"dimmer"`, `"shutter"`, `"colorwheel"`, `"freerotate"` (a head that turns endlessly on pan or tilt — see `fixture.spin`; filed under **Position**). `"laser"` (a laser or star projector: a Laser definition, or a fixture whose model says laser, `FixtureRest::drivesAsLaser()`). `"floor"` (with `floorFollow`: the floor lights under the Aim target, see `floorLevel`). `"fixed"` (a light that cannot point, never a laser, a flame, a hazer, a curtain or a relay: `LightCatch::catches()`): on its own, all of them; beside other tags, those of them that match one. The host **filters** the scene's fixtures to those matching at least one tag. Empty/omitted = all fixtures. `"matrix"` matches no fixture by itself: it files the effect under the browser's **Matrix** tab (give it beside the real tags, `["matrix", "rgb", "dimmer"]`). |
 | `hidden` | bool | Not offered in any list; looks that use it still play. |
-| `requires` | string[] | Helper libraries from `effectscripts/lib/` evaluated before the script: `"wled"` (the WLED ports' segment and maths), `"matrix"` (`lib/matrix.js`: the canvas, each head's place on it or in its own box, the shared white-pixel setting, repeatable hash/noise and the beat clock — the matrix effects are built on it; `MATRIX.scoped(cv, fixtures, inputs, params, state, MATRIX.cycle(...), draw)` gives an effect the three scopes, Whole canvas / Each box / Each box staggered, from `MATRIX.SCOPES` and `MATRIX.staggerParams()`), `"fire"` (`lib/fire.js`: Firelight's flame, `FIRE.flame(t, seed, speed)`, and its colours, `FIRE.colour(flame, coolness, intensity)`; for thousands of heads, `FIRE.phases(seeds)` once, `FIRE.clock(t, speed)` a tick and `FIRE.flameAt(phases, i, clock)` a head; Firelight and Fire Spread burn with it), and `"spread"` (`lib/spread.js`: a front that reaches each head in turn -- `SPREAD.seconds(params, inputs)` its length from Spread Over / Spread Time / `_cueTime`, `SPREAD.front(inputs, from)` each head's share of the way out from the Aim target or in from a side, `SPREAD.arrival(frac, i, seed, spread, edge)` when it is reached with a ragged Edge, `SPREAD.arrivals(fixtures, inputs, from, seed, spread, edge, state)` every head's, kept in `state` until `_placesBuilt` or the settings change, `SPREAD.light(f, colour, level, levelled, wheel)` what each kind of head shows, `SPREAD.dark(f)` each kind held dark; Fire Spread and Spell Spread share it). |
+| `requires` | string[] | Helper libraries from `effectscripts/lib/` evaluated before the script: `"wled"` (the WLED ports' segment and maths), `"matrix"` (`lib/matrix.js`: the canvas, each head's place on it or in its own box, the shared white-pixel setting, repeatable hash/noise and the beat clock — the matrix effects are built on it; `MATRIX.scoped(cv, fixtures, inputs, params, state, MATRIX.cycle(...), draw)` gives an effect the three scopes, Whole canvas / Each box / Each box staggered, from `MATRIX.SCOPES` and `MATRIX.staggerParams()`), `"fire"` (`lib/fire.js`: Firelight's flame, `FIRE.flame(t, seed, speed)`, and its colours, `FIRE.colour(flame, coolness, intensity)`; for thousands of heads, `FIRE.phases(seeds)` once, `FIRE.clock(t, speed)` a tick and `FIRE.flameAt(phases, i, clock)` a head; Firelight and Fire Spread burn with it), and `"spread"` (`lib/spread.js`: a front that reaches each head in turn -- `SPREAD.seconds(params, inputs)` its length from Spread Over / Spread Time / `_cueTime`, `SPREAD.front(inputs, from)` each head's share of the way out from the Aim target or in from a side, `SPREAD.arrival(frac, i, seed, spread, edge)` when it is reached with a ragged Edge, `SPREAD.arrivals(fixtures, inputs, from, seed, spread, edge, state)` every head's, kept in `state` until `_placesBuilt` or the settings change, `SPREAD.light(f, colour, level, levelled, wheel)` what each kind of head shows, `SPREAD.dark(f)` each kind held dark; `SPREAD.ring(behind, width, soft)` how lit a light is as a ring of light passes over it; Fire Spread, Spell Spread and Ring share it). |
 | `dataChannels` | string[] | Real-time host data channels to subscribe to (e.g. `["joystick"]`). Arrive as `data.<name>` each tick. |
 | `inputs` | InputDef[] | Named 0..1 control slots (joystick axis, MIDI CC, OSC…). |
 | `palettes` | PaletteDef[] | Named palette references the host resolves and injects as `palettes.<name>`. |
@@ -252,7 +289,10 @@ unbound). Plus host-injected timing, always present:
 | `inputs._spread` | true when the look's host spread is on (see `hostSpread`, `fixture.phase`) |
 | `inputs._spreadAmount` | the host spread's amount in cycles, for an effect that lays heads out by it rather than offsetting time (`f.phase / _spreadAmount` is 0..1 along the spread) |
 | `inputs._fromTargetFar` | only with `targetDistance`: the farthest head's `fromTarget` (0 when every head is on the point) |
-| `inputs._targetAimed` | only with `targetDistance`: true when the look has an Aim target, false when the heads are measured from centre stage |
+| `inputs._targetAimed` | only with `targetDistance` or `startPoint`: true when the look has an Aim target, false when the heads are measured from centre stage |
+| `inputs._startFrom` | only with `startPoint`: an `ArrayBuffer` to read as `new Float32Array(inputs._startFrom)`, each head's distance from the start in metres, in the order of `fixtures` |
+| `inputs._startOrder` | only with `startPoint`: an `ArrayBuffer` to read as `new Int32Array(inputs._startOrder)`, the heads' indexes, nearest first |
+| `inputs._startFar` | only with `startPoint`: the farthest head's distance (0 when every head is on the start) |
 | `inputs._caught` | only with `catches`: an `ArrayBuffer` to read as `new Float32Array(inputs._caught)`, four numbers a head in the order of `fixtures`: how much of a moving beam (or of the person) is on it, 0..1, and the beam's colour, r g b 0..1 at full |
 | `inputs._dt` | only with `catches`: seconds since the last tick, real time whatever the speed master does (0 on the first) |
 | `inputs._shadow` | only with `shadow`: an `ArrayBuffer` to read as `new Float32Array(inputs._shadow)`, one number a head in the order of `fixtures`: 0 it stays dark, 7 it gives all of the layer's colour, else the parts it gives of it added up, red 1, green 2, blue 4. With no light that can throw a shadow it is 7 for every head |
@@ -384,6 +424,7 @@ palette retains that channel. Return `{}` to drive nothing for a fixture.
 | `strobe` | flashes a second | **The light's own strobe**, at the nearest speed its definition has (`StrobeRange`). Written whole, never faded, and put to steady when the effect stops sending it. Ignored by a light with none (`fixture.ownStrobe`). |
 | `dimmer` | 0.0–1.0 | Master intensity channel. |
 | `level` | 0.0–1.0 | On a head with no dimmer channel, and only without `dimmer` or a colour in the same intent: each of the head's emitters is **what is under the effect** (the cue, a layer below, the look's own colour) times this. It brightens and dims the colour already there: an emitter at 0 stays at 0, no white is added. Spotlight Chase uses it on a wash with no dimmer when the look gives it no colour. |
+| `mix` | 0.0–1.0 | **How far this answer goes over what is under it**: 0 none of it (nothing is written), 1 all of it, between them that much of the way from the cue to the answer's colour and level. For light that passes over a stage and leaves it as it was (Ring). With it, `dimmer` is a level of its own and not a share of the look's. On a light with a dimmer the colour runs a little ahead of the level, so one that was dark comes up in the right colour. Heads that share one dimmer (a bar of pixels) each get their own `mix`: the host works out every head's light from its colour and the dimmer as it then is, so the heads left alone look as they did (`SharedDimmer`, engine/src/shareddimmer.h). Strobe, spins and a colour wheel's slot mean nothing part way and are written whole; at 0 a wheel's slot is still written, so it can turn before its light comes up. Leave `mix` out for an answer that is all there, as every other effect does. |
 | `r`,`g`,`b`,`w`,`a`,`uv` | 0–255 | Additive colour channels (Red/Green/Blue/White/Amber/UV). If `r/g/b` are given but the fixture has **no** additive RGB, the host falls back to the **closest colour-wheel slot**. |
 
 > Units recap: **degrees** for angles, **0..1** for normalized levels, **0..255**

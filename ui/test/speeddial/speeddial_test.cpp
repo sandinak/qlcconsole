@@ -55,4 +55,21 @@ void SpeedDial_Test::setValue()
     sd.tap();
 }
 
+void SpeedDial_Test::aSpeedOfNoLengthDoesNotTick()
+{
+    SpeedDial sd(NULL);
+    sd.setValue(500);
+    QVERIFY(sd.m_tapTickTimer->isActive());
+    QCOMPARE(sd.m_tapTickTimer->interval(), 500);
+    // Function::defaultSpeed(), as an EFX with no time of its own has: Qt
+    // made a millisecond of -1, and the timer ran a thousand times a second.
+    for (int none : { -1, 0, 1 })
+    {
+        sd.setValue(none);
+        QVERIFY2(!sd.m_tapTickTimer->isActive(), qPrintable(QString::number(none)));
+    }
+    sd.setValue(500);
+    QVERIFY(sd.m_tapTickTimer->isActive());
+}
+
 QTEST_MAIN(SpeedDial_Test)

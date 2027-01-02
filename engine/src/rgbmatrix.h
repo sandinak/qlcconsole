@@ -282,6 +282,10 @@ private:
      * Color
      ************************************************************************/
 public:
+    /** The most colours a matrix can have: the pages show the first
+     *  RGBAlgorithmColorDisplayCount, a script or a file may name more */
+    static constexpr int kMaxColors = 256;
+
     void setColor(int i, QColor c);
     QColor getColor(int i) const;
     QVector <QColor> getColors() const;

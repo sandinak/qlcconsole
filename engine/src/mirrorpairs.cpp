@@ -27,7 +27,7 @@ namespace
 {
 const double CELL = 0.125;      // metres: a pixel bar's worth of heads a cell
 
-qint64 cellKey(int cx, int cy) { return (qint64(cx) << 32) ^ qint64(quint32(cy)); }
+qint64 cellKey(int cx, int cy) { return qint64((quint64(quint32(cx)) << 32) | quint32(cy)); }
 int cellOf(double v) { return int(std::floor(v / CELL)); }
 }
 

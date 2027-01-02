@@ -32,6 +32,7 @@
 #include "treekeepview.h"
 #include <QScrollBar>
 #include "functionstreewidget.h"
+#include "paletteops.h"
 #include "treefold.h"
 #include "itemicons.h"
 #include "showtreecontroller.h"
@@ -981,8 +982,13 @@ void FunctionsTreeWidget::slotItemChanged(QTreeWidgetItem *item)
             QLCPalette *p = m_doc->palette(pid);
             if (p != NULL && !newName.isEmpty() && p->name() != newName)
             {
-                p->setName(newName);
-                m_doc->setModified();
+                // One step on the history the Show Tree and Build share, as
+                // the Library's rename is; a cue's own look has no such step.
+                if (m_doc->paletteOps() == NULL || !m_doc->paletteOps()->rename(pid, newName))
+                {
+                    p->setName(newName);
+                    m_doc->setModified();
+                }
                 emit paletteRenamed(pid);
             }
             blockSignals(false);
@@ -1484,6 +1490,8 @@ bool FunctionsTreeWidget::handleFolderDrop(const QMimeData *mime, QTreeWidgetIte
     {
         QByteArray data = mime->data(PALETTE_DRAG_MIME_TYPE);
         QDataStream stream(&data, QIODevice::ReadOnly);
+        QList<quint32> filed;
+        QString folder;
         while (stream.atEnd() == false)
         {
             quint32 pid = QLCPalette::invalidId();
@@ -1498,10 +1506,14 @@ bool FunctionsTreeWidget::handleFolderDrop(const QMimeData *mime, QTreeWidgetIte
             const QString stored = paletteStorePath(dest);
             if (apply && paletteStoredPath(p) != stored)
             {
-                setPaletteStoredPath(p, stored);
+                filed << pid;
+                folder = stored.section(QLatin1Char('/'), 1);
                 changed = true;
             }
         }
+        // All of them one step, as "Move to folder" in the Library.
+        if (!filed.isEmpty())
+            m_doc->paletteOps()->move(filed, folder);
     }
 
     if (mime->hasFormat(FOLDER_DRAG_MIME_TYPE))
@@ -1629,7 +1641,21 @@ QStringList FunctionsTreeWidget::reRootFolder(const QString &oldPath, const QStr
         // for every palette type, even when the tree shows it under each type.
         const QString oldStored = paletteStorePath(oldPath);
         const QString newStored = paletteStorePath(newPath);
-        if (oldStored != QString(PALETTE_CATEGORY))
+        // As the Library does it: one step Undo takes back.
+        const auto below = [](const QString &stored) { return stored.section(QLatin1Char('/'), 1); };
+        PaletteOps *ops = m_doc->paletteOps();
+        const QString from = below(oldStored), to = below(newStored);
+        const auto parent = [](const QString &path) {
+            const int up = path.lastIndexOf(QLatin1Char('/'));
+            return up < 0 ? QString() : path.left(up);
+        };
+        if (from.isEmpty())
+            return keep;
+        const bool done = ops != NULL
+                && (to == parent(from)           ? ops->removeFolder(from)
+                    : parent(to) == parent(from) ? ops->renameFolder(from, to.section(QLatin1Char('/'), -1))
+                                                 : ops->moveFolder(from, to));
+        if (!done)
         {
             foreach (QLCPalette *p, m_doc->palettes())
             {
@@ -1712,10 +1738,10 @@ QString FunctionsTreeWidget::paletteStorePath(const QString &displayPath) const
     return segs.join('/');
 }
 
-void FunctionsTreeWidget::filePalette(QLCPalette *p, const QString &displayFolder)
+void FunctionsTreeWidget::filePalettes(const QList<quint32> &ids, const QString &displayFolder)
 {
-    if (p != NULL)
-        setPaletteStoredPath(p, paletteStorePath(displayFolder));
+    // One undo step, as the Library's "Move to folder".
+    m_doc->paletteOps()->move(ids, paletteStorePath(displayFolder).section(QLatin1Char('/'), 1));
 }
 
 QTreeWidgetItem *FunctionsTreeWidget::paletteTypeItem(int type)

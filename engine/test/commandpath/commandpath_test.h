@@ -110,6 +110,9 @@ private slots:
     void renameAloneKeepsTheName();
     void undoSeveral();
     void twoTimesOrACue();
+    /** A time that is no number, or longer than counts in milliseconds:
+     *  said, and nothing changes */
+    void aTimeHasAnEnd();
     /** The answer to a wrong line is about that line. */
     void whatIsWrongIsSaid_data();
     void whatIsWrongIsSaid();
@@ -136,6 +139,9 @@ private slots:
     void playIsNotTyped_data();
     void playIsNotTyped();
     void aNameBeforeAnotherSystemsWord();
+    /** Each line that copies, with a cue selected that was deleted since. */
+    void aSelectedCueThatIsGone_data();
+    void aSelectedCueThatIsGone();
 
 private:
     using Cmd = ShowTreeCommand;

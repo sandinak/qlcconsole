@@ -118,9 +118,7 @@ void AudioSettingsPanel::changed()
 {
     if (m_preview->isChecked())
         m_preview->setChecked(false);
-    const InputOutputMap::BeatGeneratorType beat = m_doc->inputOutputMap()->beatGeneratorType();
-    m_doc->destroyAudioCapture();       // reopened with what was chosen
-    m_doc->inputOutputMap()->setBeatGeneratorType(beat);    // a beat taken from it: from the new one
+    m_doc->restartAudioCapture();       // reopened with what was chosen
 }
 
 void AudioSettingsPanel::slotInput(int index)
@@ -170,27 +168,29 @@ void AudioSettingsPanel::slotPreview(bool on)
 {
     if (on)
     {
-        QSharedPointer<AudioCapture> capture(m_doc->audioInputCapture());
-        m_capture = capture.data();
-        if (m_capture == nullptr)
+        const QSharedPointer<AudioCapture> capture(m_doc->audioInputCapture());
+        m_capture = capture;
+        if (capture.isNull())
             return;
         m_peak = 0;
         m_level->setValue(0);
-        connect(m_capture, SIGNAL(dataProcessed(double*,int,double,quint32)),
-                this, SLOT(slotLevel(double*,int,double,quint32)));
-        m_capture->registerBandsNumber(FREQ_SUBBANDS_DEFAULT_NUMBER);
+        connect(capture.data(), &AudioCapture::dataProcessed, this, &AudioSettingsPanel::slotLevel);
+        capture->registerBandsNumber(FREQ_SUBBANDS_DEFAULT_NUMBER);
     }
-    else if (m_capture != nullptr)
+    else
     {
-        m_capture->unregisterBandsNumber(FREQ_SUBBANDS_DEFAULT_NUMBER);
-        disconnect(m_capture, SIGNAL(dataProcessed(double*,int,double,quint32)),
-                   this, SLOT(slotLevel(double*,int,double,quint32)));
-        m_capture = nullptr;
+        const QSharedPointer<AudioCapture> capture = m_capture.toStrongRef();
+        if (!capture.isNull())
+        {
+            capture->unregisterBandsNumber(FREQ_SUBBANDS_DEFAULT_NUMBER);
+            disconnect(capture.data(), &AudioCapture::dataProcessed, this, &AudioSettingsPanel::slotLevel);
+        }
+        m_capture.clear();
         m_level->setValue(0);
     }
 }
 
-void AudioSettingsPanel::slotLevel(double *, int, double, quint32 power)
+void AudioSettingsPanel::slotLevel(const QVector<double> &, double, quint32 power)
 {
     // A decaying peak, as the Universes tab's meter: a beat pulses visibly.
     m_peak = qMax(int(power), (m_peak * 7) / 8);

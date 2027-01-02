@@ -12,7 +12,7 @@
 */
 (function() {
     var effect = new Object;
-    effect.apiVersion  = 1;
+    effect.apiVersion  = 3;
     effect.name        = "Shadow";
     effect.description = "Throws a person's shadow on the cyc as tall as you say, and gives the mark to stand on";
     effect.author      = "qlcconsole";

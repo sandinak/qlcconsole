@@ -54,6 +54,8 @@
 #include "monitorproperties.h"
 #include "righeads.h"
 #include "stagetarget.h"
+#include "blocking.h"
+#include "../common/pixelbar.h"
 
 namespace
 {
@@ -268,7 +270,7 @@ class ScriptRun
 {
 public:
     ScriptRun(EffectScript &script, const QList<QVariantMap> &heads, const QVariantMap &inputs,
-              const QVariantMap &set, const QList<QColor> &looks = QList<QColor>())
+              const QVariantMap &set, const QList<QColor> &looks = QList<QColor>(), bool own = false)
         : m_script(script), m_n(heads.size())
     {
         QJSEngine *eng = script.engine();
@@ -301,6 +303,8 @@ public:
             colours.setProperty(quint32(i), c);
         }
         lookObj.setProperty("colors", colours);
+        if (own)                                    // the effect's own, not the layer's
+            lookObj.setProperty("ownColors", int(looks.size()));
         lookObj.setProperty("dimmer", 1.0);
         m_palettes.setProperty("look", lookObj);
         m_state = script.newState();
@@ -1920,6 +1924,540 @@ void SpreadEffects_Test::theCueUnderShowsUntilTheSpellArrives()
        universes again (hotpath_test's note, fix/043-delete-running-deadlock). */
 }
 
+namespace
+{
+/* Five colour washes in a row, 2 m apart, 8 m from the first to the last. */
+QList<Fixture *> rowOfWashes(Doc *doc)
+{
+    QLCFixtureDef *def = loadDef(doc, kFixtures + "Generic/Generic-Generic-RGB.qxf");
+    QList<Fixture *> row;
+    for (int i = 0; i < 5; ++i)
+    {
+        Fixture *f = place(doc, def, "RGB", QString("Wash %1").arg(i + 1), 0, quint32(i * 3),
+                           QVector3D(1000.0f + 2000.0f * i, 2000, 0));
+        if (f == nullptr)
+            return QList<Fixture *>();
+        row << f;
+    }
+    return row;
+}
+
+/* A layer of @p lights: its target, then @p effect; @p own a colour of the
+   effect's (under it), @p look the layer's (before it); none when invalid. */
+Scene *layerOf(Doc *doc, const QList<Fixture *> &lights, QLCPalette *aim, QLCPalette *effect,
+               const QColor &own, const QColor &look = QColor())
+{
+    Scene *scene = new Scene(doc);
+    doc->addFunction(scene);
+    for (Fixture *f : lights)
+        scene->addFixture(f->id());
+    if (look.isValid())
+        scene->addPalette(colourPalette(doc, look)->id());
+    if (aim != nullptr)
+        scene->addPalette(aim->id());
+    scene->addPalette(effect->id());
+    if (own.isValid())
+        scene->addPalette(colourPalette(doc, own)->id());
+    return scene;
+}
+
+/* How far the ring's colour is over each of @p lights at clock @p ms (0
+   where nothing is said of it): its red channel's mix. */
+QVector<double> ringAt(EffectInstance &inst, const QList<Fixture *> &lights, qint64 ms)
+{
+    inst.setOffStageClock(ms);
+    inst.runTick();
+    QVector<double> out(lights.size(), 0.0);
+    for (const EffectInstance::DmxWrite &w : inst.dmxWrites())
+        for (int i = 0; i < lights.size(); ++i)
+            if (w.fixtureId == lights.at(i)->id() && w.channel == 0)
+                out[i] = w.mixed ? double(w.mix) : -1.0;    // -1: not a ring over what is there
+    return out;
+}
+
+/* The same, played up to @p ms a frame at a time from its start. */
+QVector<double> ringPlayedTo(EffectInstance &inst, const QList<Fixture *> &lights, int ms)
+{
+    QVector<double> v;
+    for (int t = 0; t <= ms; t += 20)
+        v = ringAt(inst, lights, t);
+    return v;
+}
+
+/* When each light is lit, from @p fromMs to @p toMs a frame at a time: the
+   first and the last moment (-1: never). */
+QVector<QPair<double, double>> litTimes(EffectInstance &inst, const QList<Fixture *> &lights, int toMs, int fromMs = 0)
+{
+    QVector<QPair<double, double>> t(lights.size(), { -1.0, -1.0 });
+    for (int ms = fromMs; ms <= toMs; ms += 20)
+    {
+        const QVector<double> v = ringAt(inst, lights, ms);
+        for (int i = 0; i < v.size(); ++i)
+        {
+            if (v.at(i) == 0.0)
+                continue;
+            if (t[i].first < 0)
+                t[i].first = ms / 1000.0;
+            t[i].second = ms / 1000.0;
+        }
+    }
+    return t;
+}
+
+QString said(const QVector<QPair<double, double>> &t)
+{
+    QStringList l;
+    for (const auto &p : t)
+        l << QString("%1-%2").arg(p.first).arg(p.second);
+    return l.join(", ");
+}
+
+// A hard metre-wide ring at 4 m a second over the row, one in ten seconds.
+const QVariantMap kHardRing = { { "rate", 0.1 }, { "ringTime", 2.0 }, { "width", 100.0 },
+                                { "weaker", 0.0 }, { "soft", 0.0 } };
+}
+
+void SpreadEffects_Test::ringRunsOutFromTheTargetAndIsGone()
+{
+    const QList<Fixture *> row = rowOfWashes(m_doc);
+    QCOMPARE(row.size(), 5);
+    QLCPalette *aim = aimAt(m_doc, middleOf(m_doc, row.first()));
+    {
+        QLCPalette *fx = effectPalette(m_doc, "ring.js", kHardRing);
+        EffectInstance inst(m_doc, layerOf(m_doc, row, aim, fx, QColor(255, 0, 0))->id(), fx->id());
+        QVERIFY2(inst.isValid(), qPrintable(inst.error()));
+        const auto t = litTimes(inst, row, 9000);
+        for (int i = 0; i < 5; ++i)
+        {
+            // Its front is there after i * 0.5 s, and a metre past it 0.25 s on.
+            QVERIFY2(qAbs(t.at(i).first - i * 0.5) <= 0.021, qPrintable(said(t)));
+            QVERIFY2(qAbs(t.at(i).second - (i * 0.5 + 0.25)) <= 0.021, qPrintable(said(t)));
+        }
+        // The next one, in its own time.
+        QVERIFY(litTimes(inst, row, 10100, 9020).at(0).first <= 10.021);
+    }
+    {
+        QLCPalette *fx = effectPalette(m_doc, "ring.js", kHardRing);
+        EffectInstance inst(m_doc, layerOf(m_doc, row, aim, fx, QColor(255, 0, 0))->id(), fx->id());
+        // Whole and red as its front passes, and what it says is that alone.
+        QVERIFY(ringPlayedTo(inst, row, 1020).at(2) > 0.9);
+        const QHash<quint64, int> f = frameAt(inst, 1020);
+        QCOMPARE(f.value(key(row.at(2)->id(), 0)), 255);
+        for (int i : { 0, 1, 3, 4 })
+            for (quint32 ch = 0; ch < 3; ++ch)
+                QVERIFY(!f.contains(key(row.at(i)->id(), ch)));
+    }
+    // In: from the farthest light, closing on the target.
+    {
+        QLCPalette *fx = effectPalette(m_doc, "ring.js", with(kHardRing, "direction", 1));
+        EffectInstance inst(m_doc, layerOf(m_doc, row, aim, fx, QColor(255, 0, 0))->id(), fx->id());
+        const auto t = litTimes(inst, row, 9000);
+        for (int i = 0; i < 5; ++i)
+            QVERIFY2(qAbs(t.at(i).first - (4 - i) * 0.5) <= 0.021, qPrintable(said(t)));
+    }
+    // Fade With Distance 60%: from full at the target to 40% at the farthest.
+    {
+        QLCPalette *fx = effectPalette(m_doc, "ring.js", with(kHardRing, "weaker", 60));
+        EffectInstance inst(m_doc, layerOf(m_doc, row, aim, fx, QColor(255, 0, 0))->id(), fx->id());
+        for (int i = 0; i < 5; ++i)
+        {
+            double v = 0;
+            for (int ms = i * 500 - 20; ms <= i * 500 + 20; ms += 20)
+                v = qMax(v, ringAt(inst, row, qMax(0, ms)).at(i));
+            QVERIFY2(qAbs(v - (1.0 - 0.6 * i / 4.0)) < 0.05, qPrintable(QString("light %1: %2").arg(i).arg(v)));
+        }
+    }
+    // Reach half way: the last two never lit.
+    {
+        QLCPalette *fx = effectPalette(m_doc, "ring.js", with(kHardRing, "reach", 50));
+        EffectInstance inst(m_doc, layerOf(m_doc, row, aim, fx, QColor(255, 0, 0))->id(), fx->id());
+        const auto t = litTimes(inst, row, 9000);
+        QVERIFY(t.at(2).first >= 0);
+        QVERIFY2(t.at(3).first < 0 && t.at(4).first < 0, qPrintable(said(t)));
+    }
+    // No target: centre stage. No colour at all: a white ring.
+    {
+        QLCPalette *fx = effectPalette(m_doc, "ring.js", kHardRing);
+        EffectInstance inst(m_doc, layerOf(m_doc, row, nullptr, fx, QColor())->id(), fx->id());
+        QVERIFY(inst.isValid());
+        int whitest = 0;
+        for (int ms = 0; ms <= 3000; ms += 20)
+        {
+            const QHash<quint64, int> f = frameAt(inst, ms);
+            for (Fixture *w : row)
+                whitest = qMax(whitest, qMin(f.value(key(w->id(), 0)),
+                                             qMin(f.value(key(w->id(), 1)), f.value(key(w->id(), 2)))));
+        }
+        QCOMPARE(whitest, 255);
+    }
+}
+
+void SpreadEffects_Test::ringInTheLayersColourIsItsLight()
+{
+    const QList<Fixture *> row = rowOfWashes(m_doc);
+    QCOMPARE(row.size(), 5);
+    QLCPalette *aim = aimAt(m_doc, middleOf(m_doc, row.first()));
+    for (double between : { 0.0, 25.0 })
+    {
+        QLCPalette *fx = effectPalette(m_doc, "ring.js", with(kHardRing, "between", between));
+        EffectInstance inst(m_doc, layerOf(m_doc, row, aim, fx, QColor(), QColor(200, 0, 0))->id(), fx->id());
+        QVERIFY(inst.isValid());
+        ringPlayedTo(inst, row, 1000);
+        const QHash<quint64, int> f = frameAt(inst, 1020);
+        const int rest = qRound(2.0 * between);
+        for (int i = 0; i < 5; ++i)
+        {
+            const int red = f.value(key(row.at(i)->id(), 0), -1);
+            QVERIFY2(i == 2 ? red > 190 : qAbs(red - rest) <= 2,
+                     qPrintable(QString("Between Rings %1%: light %2 at %3").arg(between).arg(i + 1).arg(red)));
+        }
+    }
+}
+
+void SpreadEffects_Test::ringHeartbeatBeatsTwiceAndOnceEnds()
+{
+    const QList<Fixture *> row = rowOfWashes(m_doc);
+    QCOMPARE(row.size(), 5);
+    QLCPalette *aim = aimAt(m_doc, middleOf(m_doc, row.first()));
+    QVariantMap beat = with(with(kHardRing, "beat", 1), "ringTime", 4.0);   // 2 m a second
+    beat["width"] = 30.0;
+    {
+        QLCPalette *fx = effectPalette(m_doc, "ring.js", beat);
+        EffectInstance inst(m_doc, layerOf(m_doc, row, aim, fx, QColor(255, 0, 0))->id(), fx->id());
+        // The second light, 2 m out: at 1 s, and again at 1.32 s at 60%.
+        double first = 0, dark = 1, second = 0;
+        for (int ms = 0; ms <= 9000; ms += 20)
+        {
+            const double v = ringAt(inst, row, ms).at(1);
+            if (ms < 1160) first = qMax(first, v);
+            else if (ms < 1300) dark = qMin(dark, v);
+            else second = qMax(second, v);
+        }
+        QVERIFY2(first > 0.85 && dark < 0.01 && second > 0.5 && second < 0.62,
+                 qPrintable(QString("%1, %2, %3").arg(first).arg(dark).arg(second)));
+    }
+    // Once: over when the last ring is off the farthest light, 8 m out.
+    struct { QVariantMap set; double lastSeen; } runs[] = { { with(beat, "rate", 1.0), 4.32 + 0.15 },
+        { with(kHardRing, "rate", 0.5), 2.25 }, { { { "ringTime", 0.6 }, { "width", 182.88 }, { "weaker", 60.0 }, { "soft", 0.0 }, { "rate", 1.0 } }, 0.74 } };
+    for (const auto &r : runs)
+    {
+        QLCPalette *fx = effectPalette(m_doc, "ring.js", r.set);
+        fx->setEffectParamValue(EffectRuns::runsKey(), 1);
+        fx->setEffectParamValue(EffectRuns::atEndKey(), 1);         // Release
+        EffectInstance inst(m_doc, layerOf(m_doc, row, aim, fx, QColor(255, 0, 0))->id(), fx->id());
+        double seen = -1, done = -1;
+        for (int ms = 0; ms <= 12000; ms += 20)
+        {
+            const bool any = ringAt(inst, row, ms).at(4) > 0;
+            if (any)
+                seen = ms / 1000.0;
+            if (done < 0 && inst.runDone())
+                done = ms / 1000.0;
+            QVERIFY2(done < 0 || !any, qPrintable(QString("lit at %1 s, done at %2").arg(ms / 1000.0).arg(done)));
+        }
+        QVERIFY2(qAbs(seen - r.lastSeen) <= 0.05, qPrintable(QString("last seen at %1, not %2").arg(seen).arg(r.lastSeen)));
+        // (At the soonest its beat is over: a second at one a second.)
+        QVERIFY2(done >= seen && done <= qMax(seen, 1.0 / r.set.value("rate").toDouble()) + 0.1,
+                 qPrintable(QString("seen %1, done %2").arg(seen).arg(done)));
+    }
+}
+
+void SpreadEffects_Test::ringStompedAgainKeepsTheFirstGoing()
+{
+    EffectScript ring;
+    QVERIFY2(ring.load(kScripts + "ring.js"), qPrintable(ring.lastError()));
+    QVERIFY(ring.wantsStartPoint());
+    QVERIFY(ring.startsFromPoint());
+    QVERIFY(!ring.wantsTargetDistance());
+    QCOMPARE(ring.colourNames(), QStringList({ "Ring", "Tail" }));
+
+    // A hundred lights a tenth of a metre apart, out to 10 m.
+    const int n = 101;
+    QList<QVariantMap> rig;
+    QByteArray from(n * 4, 0), order(n * 4, 0);
+    for (int i = 0; i < n; ++i)
+    {
+        rig << QVariantMap{ { "hasRGB", true } };
+        reinterpret_cast<float *>(from.data())[i] = 0.1f * i;
+        reinterpret_cast<qint32 *>(order.data())[i] = i;
+    }
+    const QVariantMap in = { { "_startFrom", from }, { "_startOrder", order }, { "_startFar", 10.0 },
+                             { "_runs", 1 }, { "_timeRate", 1.0 } };
+    const QVariantMap set = { { "rate", 1.0 }, { "ringTime", 1.0 }, { "width", 100.0 }, { "soft", 0.0 }, { "weaker", 0.0 } };
+    auto spans = [](const QList<QVariantMap> &f) {          // the lit stretches: first..last light of each
+        QList<QPair<int, int>> s;
+        for (int i = 0; i < f.size(); ++i)
+        {
+            if (f.at(i).value("mix").toDouble() <= 0.01)
+                continue;
+            if (s.isEmpty() || s.last().second < i - 2)
+                s << qMakePair(i, i);
+            s.last().second = i;
+        }
+        return s;
+    };
+    ScriptRun run(ring, rig, in, set, { QColor(255, 0, 0) }, true);
+    for (int t = 0; t <= 25; ++t)
+        QCOMPARE(spans(run.at(t * 0.02)).size(), 1);
+    // Hit again half a second on (its time starts over): two rings now, the
+    // first where it had got to.
+    QList<QPair<int, int>> two;
+    for (int t = 0; t <= 10; ++t)
+        two = spans(run.at(t * 0.02));
+    QCOMPARE(two.size(), 2);
+    QVERIFY2(two.at(0).second >= 18 && two.at(0).second <= 21, qPrintable(QString::number(two.at(0).second)));
+    QVERIFY2(two.at(1).second >= 68 && two.at(1).second <= 74, qPrintable(QString::number(two.at(1).second)));
+
+    // The narrowest and fastest ring there is: no light skipped.
+    ScriptRun fast(ring, rig, in, { { "rate", 1.0 }, { "ringTime", 0.1 }, { "width", 10.0 }, { "weaker", 0.0 } }, { QColor(255, 0, 0) }, true);
+    QVector<int> frames(n, 0);
+    for (int t = 0; t <= 40; ++t)
+    {
+        const QList<QVariantMap> f = fast.at(t * 0.02);
+        for (int i = 0; i < n; ++i)
+            frames[i] += f.at(i).value("mix").toDouble() > 0.05 ? 1 : 0;
+    }
+    for (int i = 0; i < n; ++i)
+        QVERIFY2(frames.at(i) >= 3, qPrintable(QString("light %1 lit for %2 frames").arg(i).arg(frames.at(i))));
+}
+
+void SpreadEffects_Test::theTargetIsWhereTheFollowSpotHasIt()
+{
+    const QList<Fixture *> row = rowOfWashes(m_doc);
+    QCOMPARE(row.size(), 5);
+    MonitorProperties *mp = m_doc->monitorProperties();
+    QLCPalette *aim = aimAt(m_doc, middleOf(m_doc, row.first()));
+    StageTarget *person = mp->stageTarget(aim->stageTargetId());
+    QVERIFY(person != nullptr);
+    const QVector3D here = middleOf(m_doc, row.first()), there = middleOf(m_doc, row.last());
+
+    // A ring every 1.5 s, over the row in a second.
+    QVariantMap set = kHardRing;
+    set["rate"] = 1.0 / 1.5;
+    set["ringTime"] = 1.0;
+    {
+        QLCPalette *fx = effectPalette(m_doc, "ring.js", set);
+        EffectInstance inst(m_doc, layerOf(m_doc, row, aim, fx, QColor(255, 0, 0))->id(), fx->id());
+        for (int ms = 0; ms <= 300; ms += 20)
+            ringAt(inst, row, ms);
+        // They walk to the other end, the ring a third of the way out.
+        person->fly(0, there);
+        auto t = litTimes(inst, row, 1460, 320);
+        // It goes on out from where they stood: on to the last light at 1 s.
+        QVERIFY2(qAbs(t.at(2).first - 0.5) <= 0.021 && qAbs(t.at(4).first - 1.0) <= 0.021, qPrintable(said(t)));
+        QVERIFY2(t.at(0).first < 0, qPrintable(said(t)));
+        // The next sets out from where they are.
+        t = litTimes(inst, row, 2900, 1500);
+        QVERIFY2(qAbs(t.at(4).first - 1.5) <= 0.021 && qAbs(t.at(0).first - 2.5) <= 0.021, qPrintable(said(t)));
+        person->fly(0, here);
+    }
+    // In: it closes on where they are now.
+    {
+        QLCPalette *fx = effectPalette(m_doc, "ring.js", with(set, "direction", 1));
+        EffectInstance inst(m_doc, layerOf(m_doc, row, aim, fx, QColor(255, 0, 0))->id(), fx->id());
+        for (int ms = 0; ms <= 300; ms += 20)
+            ringAt(inst, row, ms);
+        person->fly(0, there);
+        const auto t = litTimes(inst, row, 1100, 320);
+        QVERIFY2(qAbs(t.at(4).first - 1.0) <= 0.021, qPrintable(said(t)));
+        person->fly(0, here);
+    }
+    // Fire Spread: the front is measured from where they are now, all the
+    // way through, as before Ring.
+    {
+        QLCPalette *fx = effectPalette(m_doc, "fire-spread.js", { { "edge", 0.0 }, { "spreadTime", 8.0 } });
+        EffectInstance inst(m_doc, layerOf(m_doc, row, aim, fx, QColor())->id(), fx->id());
+        QVERIFY(inst.isValid());
+        auto burning = [&](qint64 ms) {
+            const QHash<quint64, int> f = frameAt(inst, ms);
+            QString s;
+            for (Fixture *w : row)
+                s += f.value(key(w->id(), 0), 0) > 0 ? '1' : '0';
+            return s;
+        };
+        QCOMPARE(burning(3000), QString("11000"));
+        person->fly(0, there);
+        QCOMPARE(burning(3020), QString("00011"));
+        QCOMPARE(burning(9000), QString("11111"));
+        person->fly(0, here);
+    }
+    /* Playing (no off-stage clock), with the plot looking at another
+       blocking, which has them somewhere else: still where the stage has
+       them, a flight there too. */
+    {
+        const quint32 other = mp->addBlockingSet(QStringLiteral("Other"));
+        QVERIFY(other != 0);
+        StageTarget::Blocked b;
+        b.hasOffset = true;
+        b.offset = there - person->position();
+        person->setBlocked(other, b);
+        QLCPalette *fx = effectPalette(m_doc, "ring.js", kHardRing);
+        // Where its rings start from.
+        auto start = [&]() {
+            EffectInstance inst(m_doc, layerOf(m_doc, row, aim, fx, QColor(255, 0, 0))->id(), fx->id());
+            BlockingScope::setThreadDefault(other);
+            inst.runTick();
+            BlockingScope::clearThreadDefault();
+            return inst.m_startAt;
+        };
+        QCOMPARE(start(), here);
+        person->fly(0, middleOf(m_doc, row.at(2)));
+        QCOMPARE(start(), middleOf(m_doc, row.at(2)));
+    }
+}
+
+void SpreadEffects_Test::ringLeavesTheCueUnderItAsItWas()
+{
+    QLCFixtureDef *stepDef = loadDef(m_doc, kData + "PHS-Chorus-Step-Row-64.qxf");
+    QLCFixtureDef *rgbDef = loadDef(m_doc, kFixtures + "Generic/Generic-Generic-RGB.qxf");
+    QVERIFY(stepDef != nullptr && rgbDef != nullptr);
+    Fixture *bar = place(m_doc, stepDef, "ALL", "CS1 #1", 0, 0, QVector3D(6000, 2000, 0));
+    Fixture *par = place(m_doc, rgbDef, "Dimmer RGB", "Par", 0, 192, QVector3D(6000, 6000, 0));
+    QVERIFY(bar && par);
+    const QList<Fixture *> lights{ bar, par };
+    Scene *under = new Scene(m_doc);
+    m_doc->addFunction(under);
+    for (Fixture *f : lights)
+        under->addFixture(f->id());
+    under->addPalette(colourPalette(m_doc, QColor(0, 0, 255))->id());
+    QLCPalette *half = new QLCPalette(QLCPalette::Dimmer, m_doc);
+    half->setValue(100);
+    m_doc->addPalette(half);
+    under->addPalette(half->id());
+
+    // A ring every two seconds, and on a light for about half of one: its
+    // crest lasts many ticks, so a slow machine's late ones don't step over it.
+    QLCPalette *fx = effectPalette(m_doc, "ring.js", { { "rate", 0.5 }, { "ringTime", 0.6 }, { "width", 300.0 },
+                                                       { "weaker", 0.0 }, { "soft", 0.0 } });
+    Scene *over = layerOf(m_doc, lights, aimAt(m_doc, QVector3D(6.0f, 2.0f, 0)), fx, QColor(255, 0, 0));
+
+    MasterTimer *timer = m_doc->masterTimer();
+    under->start(timer, FunctionParent::master());
+    over->start(timer, FunctionParent::master());
+    int barRed = 0, parRed = 0, parLevel = 0, blueAgain = 0;
+    bool wasRed = false;
+    QElapsedTimer clock;
+    clock.start();
+    while (clock.elapsed() < 20000 && (blueAgain < 2 || barRed <= 200 || parRed <= 200 || parLevel <= 200))
+    {
+        timer->timerTick();
+        QTest::qWait(15);
+        QList<Universe *> unis = m_doc->inputOutputMap()->claimUniverses();
+        for (Universe *u : unis)
+            u->processFaders();
+        const QByteArray dmx = unis.first()->preGMValues().left(200);
+        m_doc->inputOutputMap()->releaseUniverses(false);
+        auto at = [&dmx](int ch) { return int(uchar(dmx.at(ch))); };
+        const int r = at(0);
+        barRed = qMax(barRed, r);
+        parRed = qMax(parRed, at(193));
+        parLevel = qMax(parLevel, at(192));
+        if (r > 200)
+            wasRed = true;
+        // Once it has passed: the cue's blue at its level, on the bar's
+        // pixel and on the par's dimmer.
+        if (wasRed && r == 0 && at(2) == 100 && at(192) == 100 && at(193) == 0 && at(195) == 255)
+        {
+            ++blueAgain;
+            wasRed = false;
+        }
+    }
+    QVERIFY2(barRed > 200, qPrintable(QString("the bar's red got to %1").arg(barRed)));
+    QVERIFY2(parRed > 200 && parLevel > 200, qPrintable(QString("the par got to %1, red %2").arg(parLevel).arg(parRed)));
+    QVERIFY2(blueAgain >= 2, qPrintable(QString("back to the cue's blue %1 times").arg(blueAgain)));
+    /* Left playing, as theCueUnderShowsUntilTheSpellArrives() is. */
+}
+
+void SpreadEffects_Test::ringOnABarWithOneDimmer_data()
+{
+    QTest::addColumn<int>("level");
+    QTest::newRow("down") << 0;
+    QTest::newRow("part way up") << 100;
+    QTest::newRow("full") << 255;
+}
+
+void SpreadEffects_Test::ringOnABarWithOneDimmer()
+{
+    QFETCH(int, level);
+    const int cells = 40;
+    Fixture *bar = barWithOneDimmer(m_doc, cells, 8000, 10);
+    QVERIFY(bar != nullptr);
+    // The cue: every cell blue, the dimmer at its level.
+    Scene *under = new Scene(m_doc);
+    m_doc->addFunction(under);
+    under->setValue(bar->id(), 0, uchar(level));
+    for (int c = 0; c < cells; ++c)
+        under->setValue(bar->id(), quint32(3 + 3 * c), 255);
+    QLCPalette *fx = effectPalette(m_doc, "ring.js", { { "rate", 0.5 }, { "ringTime", 1.0 }, { "width", 200.0 },
+                                                       { "weaker", 0.0 } });
+    Scene *over = layerOf(m_doc, { bar }, aimAt(m_doc, QVector3D(0, 1, 0)), fx, QColor(255, 0, 0));
+
+    MasterTimer *timer = m_doc->masterTimer();
+    under->start(timer, FunctionParent::master());
+    over->start(timer, FunctionParent::master());
+    int strongest = 0, between = 0, lit = 0;
+    bool anyRed = false;
+    double dimmer = 0;
+    /* A frame, and what each cell gives in it: its value by the bar's
+       dimmer. Half a step of either is the rounding. False when a cell does
+       not give what the cue has there, @p cue of it, less the ring's share. */
+    QString wrong;
+    auto frame = [&](int cue) {
+        timer->timerTick();
+        QTest::qWait(15);
+        QList<Universe *> unis = m_doc->inputOutputMap()->claimUniverses();
+        for (Universe *u : unis)
+            u->processFaders();
+        const QByteArray dmx = unis.first()->preGMValues().mid(10, 1 + 3 * cells);
+        m_doc->inputOutputMap()->releaseUniverses(false);
+        dimmer = uchar(dmx.at(0));
+        lit = 0;
+        anyRed = false;
+        for (int c = 0; c < cells; ++c)
+        {
+            const double red = uchar(dmx.at(1 + 3 * c)) * dimmer / 255.0;
+            const double blue = uchar(dmx.at(3 + 3 * c)) * dimmer / 255.0;
+            lit += red > 1.5 ? 1 : 0;
+            anyRed = anyRed || dmx.at(1 + 3 * c) != 0;
+            strongest = qMax(strongest, int(red));
+            // (The ring is at full: its red is its share.)
+            if (cue >= 0 ? qAbs(blue - cue * (1.0 - red / 255.0)) > 2.5 : blue > level + 2.5)
+                wrong = QString("cell %1, dimmer %2: blue gives %3 with red at %4").arg(c).arg(dimmer).arg(blue).arg(red);
+        }
+        return wrong.isEmpty();
+    };
+    QElapsedTimer clock;
+    clock.start();
+    while (clock.elapsed() < 20000 && (strongest < 200 || between < 3))
+    {
+        QVERIFY2(frame(level), qPrintable(wrong));
+        QVERIFY2(lit <= 16, qPrintable(QString("%1 cells red").arg(lit)));     // 2 m of 8, and its edges
+        QVERIFY(dimmer >= level);
+        // (None at all: an edge too faint for "lit" has the dimmer up a step.)
+        if (strongest > 0 && !anyRed)
+        {
+            QCOMPARE(int(dimmer), level);
+            ++between;
+        }
+    }
+    QVERIFY2(strongest >= 200, qPrintable(QString("the ring got to %1").arg(strongest)));
+    QVERIFY(between >= 3);
+    // Fade and Stop with a ring on it: down from there, and no blue on the way.
+    for (clock.restart(); clock.elapsed() < 20000 && lit == 0; )
+        QVERIFY2(frame(level), qPrintable(wrong));
+    QVERIFY(lit > 0);
+    // (As MasterTimer::fadeAndStopAll(), which waits for a timer of its own.)
+    for (Universe *u : m_doc->inputOutputMap()->claimUniverses())
+        u->setFaderFadeOut(300);
+    m_doc->inputOutputMap()->releaseUniverses(false);
+    under->stop(FunctionParent::master());
+    over->stop(FunctionParent::master());
+    m_doc->effectScriptRunner()->stopAtOnce();
+    for (clock.restart(); clock.elapsed() < 20000 && (clock.elapsed() < 600 || dimmer > 0); )
+        QVERIFY2(frame(-1), qPrintable("fading: " + wrong));
+    QCOMPARE(int(dimmer), 0);
+}
+
 void SpreadEffects_Test::theStepBarsTickCost()
 {
     QLCFixtureDef *stepDef = loadDef(m_doc, kData + "PHS-Chorus-Step-Row-64.qxf");
@@ -2039,8 +2577,13 @@ void SpreadEffects_Test::theStepBarsTickCost()
     QVERIFY(measure("Lightning Spread, bursting", kScripts + "lightning-spread.js", boltSet, 4000, false, &burstRig));
     QVERIFY(measure("Lightning Spread, at rest", kScripts + "lightning-spread.js", boltSet, 20000, false));
     QVERIFY(measure("Lightning Spread, generator", kScripts + "lightning-spread.js", genSet, 4000, false, &genRig));
-    std::shared_ptr<Rig> ballRig;
+    std::shared_ptr<Rig> ballRig, ringRig;
     QVERIFY(measure("Mirror Ball, turning", kScripts + "mirror-ball.js", {}, 4000, true, &ballRig));
+    const QVariantMap ringSet = { { "beat", 1 }, { "rate", 1.0 }, { "ringTime", 0.6 } };
+    // A quick ring from 0.2 s into a beat, so it is over most of the steps in
+    // the few ticks a debug build times: with a few pixels lit it looks cheap.
+    // (Later than 0.25 s in, no ring sets out until the next beat.)
+    QVERIFY(measure("Ring, a heartbeat in its own colour", kScripts + "ring.js", ringSet, 4200, true, &ringRig));
 
 #ifdef QT_NO_DEBUG
     const QString build = QStringLiteral("release");
@@ -2053,8 +2596,8 @@ void SpreadEffects_Test::theStepBarsTickCost()
                      .arg(build, c.what).arg(c.tickMs, 0, 'f', 2).arg(c.scriptMs, 0, 'f', 2);
     for (const QString &l : lines)
         qInfo().noquote() << l;
-    // Lightning Spread (bursting or generating) and Mirror Ball cost no
-    // more than twice what Fire Spread does as it spreads, its script or
+    // Lightning Spread (bursting or generating), Mirror Ball and Ring cost
+    // no more than twice what Fire Spread does as it spreads, its script or
     // the whole tick.
     /* The comparison. What else the machine does lands on whichever is being
        timed: read as the least of five long rounds each, Lightning came out
@@ -2066,19 +2609,22 @@ void SpreadEffects_Test::theStepBarsTickCost()
     const int slice = qMax(1, ticks / 5), rounds = 5 * ticks / slice;
     const struct { const char *what; Rig *rig; } others[] = { { "Lightning Spread, bursting", burstRig.get() },
                                                               { "Lightning Spread, generator", genRig.get() },
-                                                              { "Mirror Ball, turning", ballRig.get() } };
-    QVector<double> fireScript, fireTick, script[3], tick[3], scriptRatio[3], tickRatio[3];
+                                                              { "Mirror Ball, turning", ballRig.get() },
+                                                              { "Ring, a heartbeat", ringRig.get() } };
+    constexpr int kOthers = 4;
+    static_assert(sizeof(others) / sizeof(others[0]) == kOthers, "one row an effect");
+    QVector<double> fireScript, fireTick, script[kOthers], tick[kOthers], scriptRatio[kOthers], tickRatio[kOthers];
     for (int round = 0; round < rounds; ++round)
     {
         const int from = ticks + round * slice;     // past the ticks timed above
         fireScript << timeScript(*fireRig, slice, from);
-        for (int k = 0; k < 3; ++k)
+        for (int k = 0; k < kOthers; ++k)
         {
             script[k] << timeScript(*others[k].rig, slice, from);
             scriptRatio[k] << script[k].last() / fireScript.last();
         }
         fireTick << timeTick(*fireRig, slice, from);
-        for (int k = 0; k < 3; ++k)
+        for (int k = 0; k < kOthers; ++k)
         {
             tick[k] << timeTick(*others[k].rig, slice, from);
             tickRatio[k] << tick[k].last() / fireTick.last();
@@ -2090,7 +2636,7 @@ void SpreadEffects_Test::theStepBarsTickCost()
     };
     QStringList ratios{ QString("%1 turns of %2 ticks, the middle one: Fire Spread script %3 ms, tick %4 ms")
                             .arg(rounds).arg(slice).arg(middle(fireScript), 0, 'f', 2).arg(middle(fireTick), 0, 'f', 2) };
-    for (int k = 0; k < 3; ++k)
+    for (int k = 0; k < kOthers; ++k)
         ratios << QString("%1 script %2 ms (%3 x), tick %4 ms (%5 x)").arg(others[k].what)
                       .arg(middle(script[k]), 0, 'f', 2).arg(middle(scriptRatio[k]), 0, 'f', 2)
                       .arg(middle(tick[k]), 0, 'f', 2).arg(middle(tickRatio[k]), 0, 'f', 2);
@@ -2102,7 +2648,7 @@ void SpreadEffects_Test::theStepBarsTickCost()
        1.1 x. Twice leaves room for another machine and still catches the
        burst as it was before it kept what a head shows between its strikes:
        2.2 to 2.5 x. */
-    for (int k = 0; k < 3; ++k)
+    for (int k = 0; k < kOthers; ++k)
     {
         QVERIFY2(middle(scriptRatio[k]) <= 2.0, qPrintable(QString("%1's script: %2").arg(others[k].what, said)));
         QVERIFY2(middle(tickRatio[k]) <= 2.0, qPrintable(QString("%1's tick: %2").arg(others[k].what, said)));

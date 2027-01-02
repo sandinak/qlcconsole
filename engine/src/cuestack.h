@@ -222,7 +222,7 @@ signals:
     void currentCueChanged(int index);
 
 private:
-    bool m_running;
+    std::atomic<bool> m_running;     //!< stopped on the GUI thread, read each tick
     /** Show only: the Operate session it was last started or stepped in */
     std::atomic<quint32> m_liveEpoch { 0 };
     qreal m_intensity;

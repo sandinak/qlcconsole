@@ -9317,7 +9317,7 @@ int ShowTreeView::addEffectRows(int row, quint32 cueId, quint32 layerId, const T
     block.key = key;
     block.carried = originText(v);
     block.span = span;
-    block.cue = cueId;
+    block.cueId = cueId;
     block.palette = fxId;
     block.rows = all;
     block.tuneOpen = tuneOpen;
@@ -9555,7 +9555,7 @@ bool ShowTreeView::refreshEffectRows(const QList<quint32> &palettes)
             found = true;
             QList<EffectRows::Row> now = EffectRows::rows(m_doc, block.layer, block.key,
                                                           block.layer.values.value(block.key), block.carried,
-                                                          block.span, block.cue);
+                                                          block.span, block.cueId);
             std::stable_partition(now.begin(), now.end(),
                                   [](const EffectRows::Row &r) { return !(r.editable && r.def.tune); });
             if (now.count() != block.rows.count())
@@ -9589,7 +9589,7 @@ bool ShowTreeView::refreshEffectRows(const QList<quint32> &palettes)
             const EffectRowWidgets &w = block.widgets.at(i);
             if (!w.mark.isNull())
             {
-                showShadowMark(w.mark, r, block.cue);
+                showShadowMark(w.mark, r, block.cueId);
                 if (w.text >= 0 && w.text < m_rowText.count())
                     m_rowText[w.text] = QStringLiteral("%1 | %2 | %3").arg(r.label, r.text, r.origin);
                 continue;
@@ -9709,7 +9709,8 @@ QWidget *ShowTreeView::effectRowControl(const EffectRows::Row &r, quint32 cueId,
     }
     if (r.id == QLatin1String("frontBehind"))
     {
-        /* Fire Spread's Front and Behind, always here: a swatch each, the
+        /* The effect's two colours by its own names (Fire Spread's Front and
+           Behind, Ring's Ring and Tail), always here: a swatch each, the
            colour picked in the docked picker, seeded with what plays. */
         QWidget *cell = new QWidget(m_rowsHost);
         QHBoxLayout *h = new QHBoxLayout(cell);
@@ -9721,7 +9722,7 @@ QWidget *ShowTreeView::effectRowControl(const EffectRows::Row &r, quint32 cueId,
             QPushButton *b = new QPushButton(cell);
             b->setObjectName(i == 0 ? QStringLiteral("stEffectFront:%1").arg(key)
                                     : QStringLiteral("stEffectBehind:%1").arg(key));
-            const QString name = i == 0 ? tr("Front") : tr("Behind");
+            const QString name = r.colourNames.value(i);
             if (colour.isValid())
             {
                 QPixmap pm(16, 16);
@@ -9787,8 +9788,11 @@ QWidget *ShowTreeView::effectRowControl(const EffectRows::Row &r, quint32 cueId,
         std::sort(targets.begin(), targets.end(), [](const StageTarget *a, const StageTarget *b) {
             return a->name().compare(b->name(), Qt::CaseInsensitive) < 0;
         });
+        // Said on each: the one a follow spot is on takes the effect along.
+        const QHash<quint32, QString> followed = EffectRows::followedTargets(m_doc, cueId);
         for (const StageTarget *t : targets)
-            combo->addItem(t->name(), QVariant::fromValue(t->id()));
+            combo->addItem(followed.contains(t->id()) ? tr("%1 (follow spot)").arg(t->name()) : t->name(),
+                           QVariant::fromValue(t->id()));
         const int at = combo->findData(QVariant::fromValue(r.targetId));
         combo->setCurrentIndex(at < 0 ? 0 : at);
         combo->setToolTip(targets.isEmpty()
@@ -9881,8 +9885,8 @@ void ShowTreeView::liveShadowMark(const QString &key, double heightCm)
                     what = int(std::lround(block.rows.at(i).value));
                 if (!block.widgets.at(i).mark.isNull())
                     showShadowMark(block.widgets.at(i).mark,
-                                   EffectRows::shadowMark(m_doc, block.layer, block.span, block.cue, what, heightCm),
-                                   block.cue);
+                                   EffectRows::shadowMark(m_doc, block.layer, block.span, block.cueId, what, heightCm),
+                                   block.cueId);
             }
         }
 }
@@ -12147,8 +12151,9 @@ void ShowTreeView::slotDelete()
             return;
         }
     }
+    // Read before a question: a board's jog moves the selection while one is open.
     const NodeKind kind = currentKind();
-    const quint32 id = currentId();
+    const quint32 id = currentId(), cueId = currentCueId();
     switch (kind)
     {
         case ProductionNode:
@@ -12186,16 +12191,19 @@ void ShowTreeView::slotDelete()
             emit deletedByHand();
         break;
         case LayerNode:
-            if (!sure(m_commander->deleteQuestion(QList<quint32>(), { qMakePair(currentCueId(), id) }), tr("Undo brings it back.")))
+            if (!sure(m_commander->deleteQuestion(QList<quint32>(), { qMakePair(cueId, id) }), tr("Undo brings it back.")))
                 break;
-            m_st->removeLayer(currentCueId(), id);
+            m_st->removeLayer(cueId, id);
             emit deletedByHand();
         break;
         case MoveNode:
+        {
+            const quint32 target = m_tree->currentItem()->data(0, TargetRole).toUInt();
             if (!sure(m_commander->operateQuestion(tr("delete %1").arg(m_tree->currentItem()->text(0))), tr("Undo brings it back.")))
                 break;
-            if (m_st->deleteTargetMoves(currentCueId(), { m_tree->currentItem()->data(0, TargetRole).toUInt() }))
+            if (m_st->deleteTargetMoves(cueId, { target }))
                 emit deletedByHand();
+        }
         break;
         default:
         break;

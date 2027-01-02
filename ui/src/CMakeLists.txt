@@ -41,6 +41,7 @@ add_library(${module_name}
     mappingcheck.cpp mappingcheck.h
     apputil.cpp apputil.h
     menubutton.cpp menubutton.h
+    treecolumns.h
     windowspace.cpp windowspace.h
     fixtureeditorlink.cpp fixtureeditorlink.h
     contextmenus.cpp contextmenus.h

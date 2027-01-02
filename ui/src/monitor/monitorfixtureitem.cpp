@@ -39,6 +39,7 @@
 
 #include <QtMath>
 #include "headlayout.h"
+#include "apputil.h"
 #include "pickmark.h"
 #include "monitorfixtureitem.h"
 #include "monitorgraphicsview.h"
@@ -195,12 +196,41 @@ MonitorFixtureItem::MonitorFixtureItem(Doc *doc, quint32 fid)
     Q_ASSERT(fxi != NULL);
 
     m_name = fxi->name();
-    m_traits = classifyFixture(fxi);
-
     setToolTip(baseToolTip());
 
     m_font = qApp->font();
     m_font.setPixelSize(8);
+
+    makeHeads(fxi);
+    slotUpdateValues();
+    connect(fxi, SIGNAL(valuesChanged()), this, SLOT(slotValuesChanged()));
+}
+
+bool MonitorFixtureItem::headsAreOf(const Fixture *fxi) const
+{
+    return fxi->fixtureMode() == m_headsMode && int(fxi->channels()) == m_headsChannels
+           && fxi->heads() == m_headsOfMode;
+}
+
+bool MonitorFixtureItem::followMode()
+{
+    Fixture *fxi = m_doc->fixture(m_fid);
+    if (fxi == NULL || headsAreOf(fxi))
+        return false;
+    prepareGeometryChange();
+    dropHeads();
+    makeHeads(fxi);
+    slotUpdateValues();
+    return true;
+}
+
+void MonitorFixtureItem::makeHeads(Fixture *fxi)
+{
+    m_headsMode = fxi->fixtureMode();
+    m_headsChannels = int(fxi->channels());
+    m_headsOfMode = fxi->heads();
+    m_traits = classifyFixture(fxi);
+    m_hasPan = false;
 
     // Dense fixtures (RGB tape / pixel arrays) draw heads as tiled rectangles
     // so the colour packs with no gaps; sparse fixtures keep round heads.
@@ -394,6 +424,8 @@ MonitorFixtureItem::MonitorFixtureItem(Doc *doc, quint32 fid)
                    break;
                    case QLCChannel::Custom:
                    {
+                       // A value the definition says nothing about: open.
+                       values = QList<FixtureHead::ShutterState>(256, FixtureHead::Open);
                        foreach (QLCCapability *cap, ch->capabilities())
                        {
                            for (int v = cap->min(); v <= cap->max(); v++)
@@ -401,18 +433,16 @@ MonitorFixtureItem::MonitorFixtureItem(Doc *doc, quint32 fid)
                                switch (cap->preset())
                                {
                                    case QLCCapability::Custom:
-                                       values << FixtureHead::Open;
                                    break;
                                    case QLCCapability::ShutterOpen:
-                                       values << FixtureHead::Open;
                                        containsShutter = true;
                                    break;
                                    case QLCCapability::ShutterClose:
-                                       values << FixtureHead::Closed;
+                                       values[v] = FixtureHead::Closed;
                                        containsShutter = true;
                                    break;
                                    default:
-                                       values << FixtureHead::Strobe;
+                                       values[v] = FixtureHead::Strobe;
                                        containsShutter = true;
                                    break;
                                }
@@ -447,7 +477,7 @@ MonitorFixtureItem::MonitorFixtureItem(Doc *doc, quint32 fid)
 
     // Seed the facing arrow from the stored rig facing (panZeroDir).
     if (m_hasPan && m_doc->monitorProperties() != NULL)
-        m_facingDeg = m_doc->monitorProperties()->fixtureRigProps(fid).panZeroDir;
+        m_facingDeg = m_doc->monitorProperties()->fixtureRigProps(m_fid).panZeroDir;
 
     if (m_traits.ringChannel >= 0 && !m_heads.isEmpty())
     {
@@ -459,9 +489,22 @@ MonitorFixtureItem::MonitorFixtureItem(Doc *doc, quint32 fid)
         m_ringTimer->setInterval(125);      // a chase steps four times a second
         connect(m_ringTimer, SIGNAL(timeout()), this, SLOT(slotUpdateValues()));
     }
+}
 
-    slotUpdateValues();
-    connect(fxi, SIGNAL(valuesChanged()), this, SLOT(slotValuesChanged()));
+void MonitorFixtureItem::dropHeads()
+{
+    foreach (FixtureHead *head, m_heads)
+    {
+        delete head->m_strobeTimer;
+        delete head->m_back;
+        delete head->m_item;
+        delete head;
+    }
+    m_heads.clear();
+    delete m_ringTimer;
+    m_ringTimer = nullptr;
+    delete m_ringItem;
+    m_ringItem = nullptr;
 }
 
 /* A head shape of the other kind (round <-> square), with everything the
@@ -544,16 +587,7 @@ MonitorFixtureItem::~MonitorFixtureItem()
             disconnect(fxi, SIGNAL(valuesChanged()), this, SLOT(slotValuesChanged()));
     }
 
-    foreach (FixtureHead *head, m_heads)
-    {
-        if (head->m_strobeTimer != 0)
-        {
-            disconnect(head->m_strobeTimer, SIGNAL(timeout()), this, SLOT(slotStrobeTimer()));
-            delete head->m_strobeTimer;
-        }
-        delete head;
-    }
-    m_heads.clear();
+    dropHeads();
 }
 
 void MonitorFixtureItem::setSize(QSize size)
@@ -1041,6 +1075,11 @@ void MonitorFixtureItem::slotUpdateValues()
     /* Check that this MonitorFixture's fixture really exists */
     Fixture* fxi = m_doc->fixture(m_fid);
     if (fxi == NULL)
+        return;
+
+    /* Its mode changed and followMode() hasn't come round yet: these heads
+       name channels the light may not have any more. */
+    if (!headsAreOf(fxi))
         return;
 
     // What goes out; in Design a hazard as its cue sets it (tagged SAFE).
@@ -2191,7 +2230,7 @@ void MonitorFixtureItem::contextMenuEvent(QGraphicsSceneContextMenuEvent *event)
         return;
     }
 
-    QAction *chosen = menu.exec(event->screenPos());
+    QAction *chosen = AppUtil::execMenuFor(&menu, this, event->screenPos());
     if (chosen == NULL)
     {
         event->accept();

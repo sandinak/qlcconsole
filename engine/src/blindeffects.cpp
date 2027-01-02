@@ -141,7 +141,17 @@ QHash<quint32, QByteArray> BlindEffects::apply(QHash<quint32, QByteArray> levels
     QList<EffectInstance::DmxWrite> writes;
     for (EffectInstance *inst : m_instances)
         writes += inst->dmxWrites();
-    for (const EffectInstance::DmxWrite &w : EffectScriptRunner::composeWrites(writes))
+    QVector<SharedDimmer> shared;
+    const QList<EffectInstance::DmxWrite> composed = EffectScriptRunner::composeWrites(writes, m_doc, &shared);
+    // A ring on some pixels of a bar with one dimmer, over what is there now.
+    QList<std::pair<quint32, std::pair<int, uchar> > > bars;
+    for (const SharedDimmer &bar : std::as_const(shared))
+    {
+        const QByteArray under = levels.value(bar.fixture);
+        bar.lay([&under](int c) { return c < under.size() ? uchar(under.at(c)) : uchar(0); },
+                [&bars, &bar](int c, uchar value) { bars << std::make_pair(bar.fixture, std::make_pair(c, value)); });
+    }
+    for (const EffectInstance::DmxWrite &w : composed)
     {
         Fixture *fx = m_doc->fixture(w.fixtureId);
         if (fx == nullptr || w.channel >= fx->channels())
@@ -154,7 +164,20 @@ QHash<quint32, QByteArray> BlindEffects::apply(QHash<quint32, QByteArray> levels
         const QLCChannel *ch = fx->channel(w.channel);
         const bool htp = !w.replace && ch != nullptr && ch->group() == QLCChannel::Intensity;
         const uchar now = uchar(bytes.at(int(w.channel)));
+        // Part way over what is under it (a ring over a wash), as the fader mixes it.
+        if (w.depth < 1.0f)
+        {
+            const float from = now * (w.scale >= 0.0f ? w.scale : 1.0f);
+            bytes[int(w.channel)] = char(uchar(qBound(0, qRound(from + (w.value - from) * w.depth), 255)));
+            continue;
+        }
         bytes[int(w.channel)] = char(htp ? qMax(now, w.value) : w.value);
+    }
+    for (const auto &value : std::as_const(bars))
+    {
+        QByteArray &bytes = levels[value.first];
+        if (value.second.first < bytes.size())
+            bytes[value.second.first] = char(value.second.second);
     }
     if (wantsBeams())
         m_stage.setValues(levels);

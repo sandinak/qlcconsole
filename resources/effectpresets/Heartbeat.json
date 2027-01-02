@@ -1,0 +1,7 @@
+{
+  "name": "Heartbeat",
+  "script": "ring",
+  "category": "Dimmer",
+  "description": "Soft rings that beat like a heart: a strong one, a softer one right behind it, a rest",
+  "params": { "beat": 1, "direction": 0, "rate": 1, "ringTime": 1.2, "width": 304.8, "weaker": 60, "soft": 100 }
+}

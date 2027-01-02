@@ -676,6 +676,40 @@ void PlotAlignment_Test::aQuarterTurnRePlacesFixtures()
     }
 }
 
+void PlotAlignment_Test::aTurnedPlotComesToRest()
+{
+    struct Paints final : public QObject
+    {
+        int count = 0;
+        bool eventFilter(QObject *, QEvent *e) override
+        {
+            if (e->type() == QEvent::Paint)
+                ++count;
+            return false;
+        }
+    } paints;
+    QScopedPointer<Doc> doc(new Doc(nullptr));
+    buildCanonical(doc.data(), MonitorProperties::Feet);
+    StagePlatform *deck = doc->monitorProperties()->platforms().first();
+    deck->setName("Riser");
+    Plot plot(doc.data(), QSize(1000, 700));
+    MonitorGraphicsView *gv = plot.gv;
+    gv->viewport()->installEventFilter(&paints);
+    for (bool picked : { false, true })
+        for (int rot : { 1, 2, 3, 0 })
+        {
+            gv->setViewRotation(rot);
+            for (QGraphicsItem *item : selectableItems(gv))
+                item->setSelected(picked);
+            settle(100);
+            paints.count = 0;
+            QTest::qWait(150);
+            QVERIFY2(paints.count <= 3, qPrintable(QStringLiteral("turn %1, %2: painted %3 times in 150 ms at rest")
+                                                       .arg(rot).arg(picked ? "all picked" : "none picked")
+                                                       .arg(paints.count)));
+        }
+}
+
 void PlotAlignment_Test::theRenderedBandCoversTheRenderedItem_data()
 {
     QTest::addColumn<int>("rot");

@@ -37,30 +37,27 @@ var testAlgo;
 
         var util = new Object;
         /**
-         * Create an array of length($width * height), with each item
-         * containing a sub-array representing one point (y, x) in a map.
+         * The pixels of a map of size($width, $height) in a random order,
+         * each of them once: pixel (x, y) is y * width + x.
          */
-        util.createStepList = function(width, height)
+        util.createOrder = function(width, height)
         {
-            var list = new Array(height * width);
-            var i = 0;
-            for (var y = 0; y < height; y++)
+            var order = new Array(width * height);
+            for (var i = 0; i < order.length; i++)
             {
-                for (var x = 0; x < width; x++)
-                {
-                    list[i] = [y, x];
-                    i++;
-                }
+                // Pixel i goes to a random place, the one there to the end
+                var index = Math.floor(Math.random() * (i + 1));
+                order[i] = order[index];
+                order[index] = i;
             }
 
-            return list;
+            return order;
         };
 
         /**
-         * Create one full map of size($width, $height), where exactly
-         * one cell($sx, $sy) is active. Leave other cells black (0).
+         * Create a black map of size($width, $height).
          */
-        util.createStep = function(width, height, sy, sx)
+        util.createMap = function(width, height)
         {
             var map = new Array(height);
             for (var y = 0; y < height; y++)
@@ -68,33 +65,7 @@ var testAlgo;
                 map[y] = new Array(width);
                 for (var x = 0; x < width; x++)
                 {
-                    if (sy === y && sx === x) {
-                        map[y][x] = 1;
-                    } else {
-                        map[y][x] = 0;
-                    }
-                }
-            }
-
-            return map;
-        };
-
-        /**
-         * Create map with the real rgb value (because it now changes at each step)
-         */
-        util.createStepRgb = function(width, height, step, rgb)
-        {
-            var map = new Array(height);
-            for (var y = 0; y < height; y++)
-            {
-                map[y] = new Array(width);
-                for (var x = 0; x < width; x++)
-                {
-                    if (step[y][x] !== 0) {
-                        map[y][x] = rgb;
-                    } else {
-                        map[y][x] = 0;
-                    }
+                    map[y][x] = 0;
                 }
             }
 
@@ -111,38 +82,28 @@ var testAlgo;
          */
         algo.rgbMap = function(width, height, rgb, step)
         {
-            // Create a new step list only when attributes change to keep the
+            // Create a new order only when attributes change to keep the
             // script running with as little extra overhead as possible.
-            // Create a new step list each new iteration of the loop so it does not look repetitive
+            // Create a new one each new iteration of the loop so it does not look repetitive
             if (algo.width !== width || algo.height !== height || parseInt(step) === 0)
             {
-                // To ensure that ALL points are included in the steps exactly
-                // once, a list of possible steps is created (from (0,0) to (w-1,h-1)).
-                var stepList = util.createStepList(width, height);
-
-                algo.steps = new Array(width * height);
-                for (var i = 0; i < width * height; i++)
-                {
-                    // Pick a random index from the list of possible steps. The
-                    // item in the list tells the actual map point that is lit
-                    // in this step.
-                    var index = Math.floor(Math.random() * (stepList.length));
-                    var yx = stepList[index];
-                    var map = util.createStep(width, height, yx[0], yx[1]);
-                    algo.steps[i] = map;
-
-                    // Remove the used item from the list of possible steps so that
-                    // it won't be picked again.
-                    stepList.splice(index, 1);
-                }
-
+                // ALL points are included exactly once. Only the order is
+                // kept, not a map for each step: on a large grid those took
+                // seconds to make.
+                algo.order = util.createOrder(width, height);
                 algo.width = width;
                 algo.height = height;
             }
 
-            // refresh with real color
+            var map = util.createMap(width, height);
+            // This step's pixel is lit
+            if (step < algo.order.length)
+            {
+                var pixel = algo.order[step];
+                map[Math.floor(pixel / width)][pixel % width] = rgb;
+            }
 
-            return util.createStepRgb(width, height, algo.steps[step], rgb);
+            return map;
         };
 
         /**

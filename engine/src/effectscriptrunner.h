@@ -40,7 +40,9 @@
 #include "showclock.h"
 #include "stagebeams.h"
 #include "genericfader.h"
+#include "shareddimmer.h"
 
+class AudioCapture;
 class Doc;
 
 class QLC_ENGINE_EXPORT EffectScriptRunner final : public QObject, public DMXSource
@@ -54,8 +56,20 @@ class QLC_ENGINE_EXPORT EffectScriptRunner final : public QObject, public DMXSou
 public:
     /** Several effects' writes to one channel, layered: colours set it, a
      *  dimmer on a head with no dimmer channel scales what's set (see
-     *  EffectInstance::DmxWrite::scale). One write per channel back. */
-    static QList<EffectInstance::DmxWrite> composeWrites(const QList<EffectInstance::DmxWrite> &writes);
+     *  EffectInstance::DmxWrite::scale). One write per channel back.
+     *
+     *  With @p shared: the dimmers among them that a ring is over by some of
+     *  their cells (DmxWrite::shared), and every cell of those: the ones no
+     *  effect writes are written too, as what is under them. */
+    static QList<EffectInstance::DmxWrite> composeWrites(const QList<EffectInstance::DmxWrite> &writes,
+                                                         const Doc *doc = nullptr,
+                                                         QVector<SharedDimmer> *shared = nullptr);
+private:
+    /** composeWrites()'s: the cells of each of @p shared, @p dimmers their
+     *  dimmers' places in @p composed. */
+    static void fillCells(QList<EffectInstance::DmxWrite> &composed, const QVector<int> &dimmers,
+                          const Doc *doc, QVector<SharedDimmer> &shared);
+public:
 
     explicit EffectScriptRunner(Doc *doc);
     ~EffectScriptRunner() override;
@@ -219,8 +233,11 @@ public slots:
     void slotInputValueChanged(quint32 universe, quint32 channel,
                                uchar value, const QString &key);
 
+    /** Another audio input was chosen: on with that one. */
+    void slotAudioCaptureRestarted();
+
     /** Audio spectrum from the shared AudioCapture → the "audio" data channel. */
-    void slotAudioData(double *spectrumBands, int size,
+    void slotAudioData(const QVector<double> &spectrumBands,
                        double maxMagnitude, quint32 power);
 
     /** Update a named real-time data channel (e.g. "joystick") injected into
@@ -417,7 +434,9 @@ private:
     /** Start/stop the shared audio capture based on whether any live effect
      *  subscribes to the "audio" data channel. Called after instances change. */
     void updateAudioSubscription();
+    static const int kAudioBands = 16;
     bool m_audioActive = false;   //!< audio capture registered+connected by us
+    QWeakPointer<AudioCapture> m_audioCapture;   //!< the one, gone when the input is changed
 
     /** Per-universe GenericFaders used to write effect DMX through the fader
      *  pipeline instead of directly to preGMValues (which zeroIntensityChannels

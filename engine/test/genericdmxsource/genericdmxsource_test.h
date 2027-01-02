@@ -37,6 +37,7 @@ private slots:
     void unsetAll();
     void aStagedFixtureNeverReachesAFader();
     void aSourceGoneMidTickIsNeverRead();
+    void aUniverseDeletedUnderASource();
 
 private:
     Doc* m_doc;

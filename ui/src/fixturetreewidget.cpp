@@ -38,6 +38,7 @@
 #include "patchlock.h"
 #include "treekeepview.h"
 #include "fixturetreewidget.h"
+#include "treecolumns.h"
 #include "rigmenus.h"
 #include "fixturerest.h"
 #include "programmercontroller.h"
@@ -1325,7 +1326,7 @@ void FixtureTreeWidget::updateSelections()
 
 void FixtureTreeWidget::slotItemExpanded()
 {
-    header()->resizeSections(QHeaderView::ResizeToContents);
+    TreeColumns::fitSoon(this);
 }
 
 void FixtureTreeWidget::setShowHeads(bool on)

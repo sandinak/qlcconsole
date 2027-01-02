@@ -166,6 +166,15 @@ point keep a jagged glow and arcs crawl out from them now and then, never
 past the **Reach**. Set **Runs** to **Once** and a burst ends when the last
 head is out.
 
+**Ring** (and **Stomp** and **Heartbeat**, which are Ring ready set) starts
+from the same point too. A ring of light runs out across the lights and
+leaves them as they were.
+
+The point can walk. Put a follow spot on the *Witch*, and on another layer a
+Heartbeat with **Starts from** set to the *Witch*: the rings come from
+wherever the witch is. The target ties the two together, so there is
+nothing else to connect.
+
 ## A shadow as tall as you say: Shadow
 
 **Shadow** turns the question round. Instead of walking the performer up and

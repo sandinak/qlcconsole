@@ -672,6 +672,33 @@ void InputOutputMap_Test::heavyInputIsHandedOverOncePerUniversePerFrame()
     QCOMPARE(counter.calls, 0);
 }
 
+/* Beats of a MIDI clock or the audio input that waited while the app was busy
+   come in together: two in one millisecond were a tempo of "infinity", which
+   stopped a Debug build and showed a tempo of two billion on a Mac. */
+void InputOutputMap_Test::beatsThatComeInTogetherLeaveTheTempo()
+{
+    InputOutputMap *map = m_doc->inputOutputMap();
+    const InputOutputMap::BeatGeneratorType was = map->beatGeneratorType();
+    map->setBeatGeneratorType(InputOutputMap::Plugin);
+    auto theBeat = [map]() {
+        QVERIFY(QMetaObject::invokeMethod(map, "slotProcessBeat", Qt::DirectConnection));
+    };
+    theBeat();
+    QTest::qWait(500);
+    theBeat();
+    const int bpm = map->bpmNumber();
+    QVERIFY2(bpm > 40 && bpm <= 121, qPrintable(QString::number(bpm)));
+
+    QSignalSpy tempo(map, SIGNAL(bpmNumberChanged(int)));
+    QSignalSpy beats(map, SIGNAL(beat()));
+    for (int i = 0; i < 50; i++)
+        theBeat();
+    QCOMPARE(map->bpmNumber(), bpm);
+    QCOMPARE(tempo.size(), 0);
+    QCOMPARE(beats.size(), 50);         // each still counts as a beat
+    map->setBeatGeneratorType(was);
+}
+
 // Fixed: unpatching a universe wiped another universe's output settings -- the
 // map closes (universe, line) in the order every plugin expects.
 void InputOutputMap_Test::unpatchingAUniverseKeepsTheOthersOutputSettings()
@@ -5046,6 +5073,44 @@ void InputOutputMap_Test::stockGamepadInputProfiles()
     QCOMPARE(iom.profile(iom.stockInputProfile("dualsense"))->channel(6)->name(), QString("Cross"));
     QCOMPARE(iom.profile(iom.stockInputProfile("xbox"))->channel(16)->name(), QString("Xbox"));
     QVERIFY(iom.stockInputProfile("joystick").isEmpty());
+}
+
+void InputOutputMap_Test::loadingNeverWritesTheUniverseListUnclaimed()
+{
+    /* The timer's tick holds a copy of the list while a show opens. The
+       loader's list then has to stay the array it added the universe to:
+       taken out through a writing accessor it was moved, unclaimed, under
+       the next tick's copy. */
+    InputOutputMap iom(m_doc, 1);
+    QList<Universe *> tick;
+    connect(&iom, &InputOutputMap::universeAdded, this, [&]() { tick = iom.claimUniverses(); iom.releaseUniverses(false); });
+    QVERIFY(loadIOMap(iom, "<InputOutputMap><Universe Name=\"One\" ID=\"0\"/></InputOutputMap>"));
+    QCOMPARE(tick.size(), 1);
+    QVERIFY(iom.m_universeArray.constData() == tick.constData());
+}
+
+void InputOutputMap_Test::aMovedGrandMasterIsAlwaysSaid()
+{
+    /* Each frame ends by clearing "the universes changed", on the timer's
+       thread. Landing between the move and its signal, the fader moved the
+       output and the screen kept the old value. */
+    InputOutputMap iom(m_doc, 1);
+    std::atomic<bool> over{false};
+    std::thread timer([&]() {
+        while (!over)
+        {
+            iom.claimUniverses();
+            iom.releaseUniverses(false);
+        }
+    });
+    int said = 0;
+    connect(&iom, &InputOutputMap::grandMasterValueChanged, this, [&]() { ++said; });
+    const int moves = 200000;
+    for (int i = 0; i < moves; ++i)
+        iom.setGrandMasterValue(uchar(i % 2 ? 200 : 100));
+    over = true;
+    timer.join();
+    QCOMPARE(said, moves);
 }
 
 QTEST_GUILESS_MAIN(InputOutputMap_Test)

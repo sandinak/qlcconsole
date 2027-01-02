@@ -41,6 +41,7 @@
 #include <algorithm>
 
 #include "showtreecontroller.h"
+#include "qlcfile.h"
 #include "showtreenotes.h"
 #include "showreview.h"
 #include "qlcpalette.h"
@@ -244,14 +245,14 @@ bool ShowTree::loadXML(QXmlStreamReader &root, Note &note)
             view.valid = true;
             view.plane = v.value(QStringLiteral("Plane")).toString().toInt();
             view.rotation = v.value(QStringLiteral("Rotation")).toString().toInt();
-            view.azimuth = v.value(QStringLiteral("Azimuth")).toString().toDouble();
-            view.elevation = v.value(QStringLiteral("Elevation")).toString().toDouble();
+            view.azimuth = QLCFile::number(v.value(QStringLiteral("Azimuth")));
+            view.elevation = QLCFile::number(v.value(QStringLiteral("Elevation")));
             view.zoomed = v.value(QStringLiteral("Zoomed")).toString() == QLatin1String("1");
             if (view.zoomed)
             {
-                view.scale = v.value(QStringLiteral("Scale")).toString().toDouble();
-                view.originX = v.value(QStringLiteral("OriginX")).toString().toDouble();
-                view.originY = v.value(QStringLiteral("OriginY")).toString().toDouble();
+                view.scale = QLCFile::number(v.value(QStringLiteral("Scale")));
+                view.originX = QLCFile::number(v.value(QStringLiteral("OriginX")));
+                view.originY = QLCFile::number(v.value(QStringLiteral("OriginY")));
             }
             view.width = v.value(QStringLiteral("Width")).toString().toInt();
             view.height = v.value(QStringLiteral("Height")).toString().toInt();

@@ -14,6 +14,7 @@
 
 #include <QCoreApplication>
 #include <QColor>
+#include <QHash>
 #include <QList>
 #include <QString>
 
@@ -65,9 +66,11 @@ public:
         QString inactive;
         /** "scope": the shared effect palette a change can go to
          *  (Everywhere); "fork": the palette this one-off was forked from;
-         *  "frontBehind": the Front and Behind colour palettes, in order
-         *  (up to two); "startsFrom": the stage target (none: noTarget). */
+         *  "frontBehind": the effect's two colours, in order (up to two),
+         *  called colourNames (Fire Spread's Front and Behind, Ring's Ring
+         *  and Tail); "startsFrom": the stage target (none: noTarget). */
         QList<quint32> palettes;
+        QStringList colourNames;
         quint32 targetId = 0xFFFFFFFF;
         /** "startsFrom": what the layer having no target is called ("Centre
          *  stage" for a spread, "Nobody" for the person Catch follows). */
@@ -92,17 +95,24 @@ public:
      *  @p carried: where the look itself comes from when it is not this
      *  cue's own ("tracked from 1 One"; empty: own). @p span: the layers it
      *  is ONE effect with (D10; fewer than two: just this one). @p cueId:
-     *  the cue it is read in, for a Shadow's Mark (where people stand in
-     *  it); none: no Mark row. */
+     *  the cue it is resolved in, for what the target ties it to there (the
+     *  follow spot on it; under a follow spot, the effects that start from
+     *  whoever it is on) and for a Shadow's Mark (where people stand in it);
+     *  none: no Mark row. */
     static QList<Row> rows(Doc *doc, const ShowTree::ResolvedLayer &layer, const QString &key,
                            const ShowTree::ResolvedValue &v, const QString &carried,
-                           const QList<ShowTree::Target> &span, quint32 cueId = 0xFFFFFFFF);
+                           const QList<ShowTree::Target> &span, quint32 cueId = ShowTree::invalidId());
 
     /** A Shadow's "mark" row for a shadow @p heightCm high: which light
      *  throws it, where to stand, how tall it is where they stand now, and
      *  what stops it. */
     static Row shadowMark(Doc *doc, const ShowTree::ResolvedLayer &layer, const QList<ShowTree::Target> &span,
                           quint32 cueId, int what, double heightCm);
+
+    /** The targets the follow spots of cue @p cueId are on, each with the
+     *  layer that follows it: "Spots". An effect that starts from one of
+     *  them goes where that person goes. */
+    static QHash<quint32, QString> followedTargets(Doc *doc, quint32 cueId);
 
     /** "Runs on" alone (the cue page's cue-level effects): "Left + Right ·
      *  4 fixtures", or "Spots · 8 fixtures (Front Pars hold still and keep
@@ -165,8 +175,8 @@ public:
     static bool canFoldBack(Doc *doc, quint32 cueId, quint32 layerId, const ShowTree::Target &target,
                             const QString &key);
 
-    /** Set the effect's Front (@p slot 0) or Behind (1) colour here to
-     *  @p colour: the effect's own Colour looks (the layer's taken over
+    /** Set the effect's first (@p slot 0: Front, Ring) or second (1:
+     *  Behind, Tail) colour here to @p colour: the effect's own Colour looks (the layer's taken over
      *  first when it has none of its own), a palette playing exactly that
      *  reused, else a one-off. An effect with a Fire / Front and Behind
      *  switch is put on Front and Behind (in @p scope). False: no change. */
