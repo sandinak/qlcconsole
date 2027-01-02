@@ -883,11 +883,23 @@ void HazardArming_Test::blindTurnsOffAHazerThatIgnoresBlackout()
     QCOMPARE(sent(hazer), 0);
     iom->setOutputInhibited(false);
 
-    // Blackout is as it was: a hazer that ignores it runs from the next GO.
-    iom->setBlackout(true);
+    // Blackout is as it was: it takes back every hazard, on and off, and
+    // a hazer that ignores it runs from the next GO, Blackout on or not.
     go();                                   // "Low haze"
     waitForCheck();
     QCOMPARE(sent(hazer), 50);
+    iom->setBlackout(true);
+    tick(3);
+    QCOMPARE(sent(hazer), 0);
+    QVERIFY(k->hazardsArmed());
+    go();                                   // "Haze out"
+    waitForCheck();
+    go();                                   // "Slow haze", over 2 s
+    waitForCheck();
+    QVERIFY(sent(hazer) > 0);
+    iom->setBlackout(false);
+    tick(3);
+    QCOMPARE(sent(hazer), 0);
     m_doc->setMode(Doc::Design);
 }
 
