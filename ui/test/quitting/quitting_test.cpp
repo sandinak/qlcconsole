@@ -31,6 +31,7 @@
 #define private public
 #define protected public
 #include "app.h"
+#include "cuerunner.h"
 #undef protected
 #undef private
 
@@ -38,9 +39,13 @@
 #include "chaser.h"
 #include "doc.h"
 #include "fixture.h"
+#include "focusmodepanel.h"
+#include "focussession.h"
 #include "functionparent.h"
 #include "inputoutputmap.h"
 #include "mastertimer.h"
+#include "monitorproperties.h"
+#include "programmercontroller.h"
 #include "qlcfixturedef.h"
 #include "qlcfixturedefcache.h"
 #include "scene.h"
@@ -48,6 +53,7 @@
 #include "showtreecontroller.h"
 #include "showtreemodel.h"
 #include "stagemachines.h"
+#include "stagetarget.h"
 
 void Quitting_Test::initTestCase()
 {
@@ -179,6 +185,62 @@ void Quitting_Test::aHitLeftOn()
     QTest::qWait(100);
     QVERIFY(playing->isRunning());
     quit();
+}
+
+/* Run in a window of its own, a cue picked there: closing with the app, it
+   puts that cue's look away, so the show must still be there. */
+void Quitting_Test::runInAWindowOfItsOwn()
+{
+    Doc *doc = m_app->doc();
+    CueRunner *run = m_app->findChild<CueRunner *>("runTab");
+    QVERIFY(run != nullptr);
+    m_app->slotDetachContext(m_app->m_tab->indexOf(run));
+    QCOMPARE(m_app->detachedContexts().size(), 1);
+    const ShowTree::CueList *list = doc->showTree()->cueList(m_list);
+    run->pickRowCue(doc->showTree()->cueNumber(*list, 1));
+    QCOMPARE(run->m_pickedCue, list->cues.at(1).id);
+
+    bool showGone = false;
+    bool runGoneFirst = false;
+    connect(run, &QObject::destroyed, this, [&]() { runGoneFirst = !showGone; });
+    connect(doc, &QObject::destroyed, this, [&]() { showGone = true; });
+    quit();
+    QVERIFY(showGone);
+    QVERIFY(runGoneFirst);
+}
+
+/* Focus Mode on: its window puts the lights back as it closes, so the show
+   must still be there. */
+void Quitting_Test::focusModeLeftOn()
+{
+    Doc *doc = m_app->doc();
+    QLCFixtureDef *def = doc->fixtureDefCache()->fixtureDef("Martin", "MAC250+");
+    QVERIFY(def != nullptr && !def->modes().isEmpty());
+    Fixture *head = new Fixture(doc);
+    head->setName("Spot");
+    head->setFixtureDefinition(def, def->modes().first());
+    head->setAddress(100);
+    QVERIFY(doc->addFixture(head));
+    doc->monitorProperties()->setFixturePosition(head->id(), 0, 0, QVector3D(2000.0f, 2000.0f, 5000.0f));
+    StageTarget *centre = doc->monitorProperties()->addStageTarget();
+    centre->setPosition(QVector3D(3.0f, 5.0f, 0.0f));
+
+    FocusSession::Options options;
+    options.fixtures << head->id();
+    options.first.kind = FocusSession::Reference::Target;
+    options.first.id = centre->id();
+    QString why;
+    FocusModePanel *panel = FocusModePanel::startWith(doc, m_app, options, &why);
+    QVERIFY2(panel != nullptr, qPrintable(why));
+    QVERIFY(doc->programmer()->focusSession()->isActive());
+
+    bool showGone = false;
+    bool panelGoneFirst = false;
+    connect(panel, &QObject::destroyed, this, [&]() { panelGoneFirst = !showGone; });
+    connect(doc, &QObject::destroyed, this, [&]() { showGone = true; });
+    quit();
+    QVERIFY(showGone);
+    QVERIFY(panelGoneFirst);
 }
 
 void Quitting_Test::everyWindowOpen()

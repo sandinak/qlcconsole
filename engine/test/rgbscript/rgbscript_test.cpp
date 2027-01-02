@@ -701,4 +701,45 @@ void RGBScript_Test::connectDotsTreeIsQuick()
     QVERIFY2(looks.toInt() <= 60 * 60 * 4, qPrintable(looks.toString()));
 }
 
+void RGBScript_Test::flyingObjectsAreQuick()
+{
+    QFile file(QDir(INTERNAL_SCRIPTDIR).filePath("flyingobjects.js"));
+    QVERIFY(file.open(QIODevice::ReadOnly | QIODevice::Text));
+    QJSEngine engine;
+    const QJSValue algo = engine.evaluate(QString::fromUtf8(file.readAll()));
+    QVERIFY2(algo.isObject() && !algo.isError(), qPrintable(algo.toString()));
+
+    // Two balls of 200, 100, 0: in one place, apart, and half off each corner.
+    const QJSValue balls = engine.evaluate(QStringLiteral(
+        "(function(algo) {"
+        " function map(ax, ay, bx, by) {"
+        "   algo.obj[0].x = ax; algo.obj[0].y = ay; algo.obj[1].x = bx; algo.obj[1].y = by;"
+        "   for (var i = 0; i < 2; i++) { algo.obj[i].r = 200; algo.obj[i].g = 100; algo.obj[i].b = 0; }"
+        "   var m = algo.rgbMap(20, 10, 0, 0);"
+        "   if (m.length !== 10 || m.some(function(row) { return row.length !== 20; })) throw new Error('not 20 x 10');"
+        "   return m; }"
+        " algo.setSelectedAlgo('Ball'); algo.setRandom('Yes'); algo.setNumber(2); algo.setSize(5); algo.rgbMap(20, 10, 0, 0);"
+        " var one = map(5, 5, 5, 5), two = map(5, 5, 15, 5), off = map(0, 0, 19, 9);"
+        " return [one[5][5], one[0][0], two[5][5], two[5][15], two[5][10], off[0][0], off[9][19], off[0][19]]"
+        "   .map(function(v) { return v.toString(16); }).join(' '); })")).call({ algo });
+    QCOMPARE(balls.toString(), QStringLiteral("ffc800 0 c86400 c86400 0 c86400 c86400 0"));
+
+    /* Each call of Math's is counted, for every place of 10 objects of 40 x 40.
+       The objects lie where chance puts them: up to 16 calls a place then, and
+       24 and more before this was quick. */
+    const QJSValue work = engine.evaluate(QStringLiteral(
+        "(function(algo) {"
+        " var calls = 0, worst = 0, at = '';"
+        " ['abs', 'acos', 'atan', 'cos', 'floor', 'max', 'min', 'round', 'sin', 'sqrt'].forEach(function(name) {"
+        "   var was = Math[name]; Math[name] = function(a, b) { calls++; return b === undefined ? was(a) : was(a, b); }; });"
+        " algo.setSize(40); algo.setNumber(10);"
+        " var shapes = algo.properties[4].split('values:')[1].split('|')[0].split(',');"
+        " if (shapes.length < 20) return 'shapes: ' + shapes.length;"
+        " shapes.forEach(function(shape) {"
+        "   algo.setSelectedAlgo(shape); calls = 0; algo.rgbMap(160, 90, 0xff8040, 1);"
+        "   if (calls > worst) { worst = calls; at = shape; } });"
+        " return worst <= 18 * 10 * 42 * 42 ? 'quick' : at + ': ' + worst; })")).call({ algo });
+    QCOMPARE(work.toString(), QStringLiteral("quick"));
+}
+
 QTEST_MAIN(RGBScript_Test)

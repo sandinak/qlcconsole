@@ -328,7 +328,6 @@ var testAlgo;
       var offx = rx + heartAlgo.cache.circleOffset - algo.obj[i].x;
       var offy = ry + algo.halfRadius - algo.obj[i].y;
       var distance = Math.sqrt(offx * offx + offy * offy);
-      var angle = geometryCalc.getAngle(offx, offy);
       var distPercent = distance / heartAlgo.cache.targetDistanceTop;
       var factor = Math.max(0, util.blindoutPercent(1 - distPercent, 2));
 
@@ -336,7 +335,6 @@ var testAlgo;
       offx = rx - heartAlgo.cache.circleOffset - algo.obj[i].x;
       offy = ry + algo.halfRadius - algo.obj[i].y;
       distance = Math.sqrt(offx * offx + offy * offy);
-      angle = geometryCalc.getAngle(offx, offy);
       distPercent = distance / heartAlgo.cache.targetDistanceTop;
       factor = Math.max(factor, util.blindoutPercent(1 - distPercent, 2));
 
@@ -345,8 +343,8 @@ var testAlgo;
       offy = ry - algo.obj[i].y;
       var tips = 3; 
       distance = Math.sqrt(offx * offx + offy * offy);
-      angle = geometryCalc.getAngle(offx, offy);
-      targetDistance = geometryCalc.getTargetDistance(angle, tips);
+      var angle = geometryCalc.getAngle(offx, offy);
+      var targetDistance = geometryCalc.getTargetDistance(angle, tips);
       distPercent = distance / targetDistance;
       factor = Math.max(factor, util.blindoutPercent(1 - distPercent, 2));
 
@@ -398,13 +396,11 @@ var testAlgo;
 
       offx = rx - maskAlgo.cache.openingOffset - algo.obj[i].x;
       distance = Math.sqrt(offx * offx + offy * offy);
-      angle = geometryCalc.getAngle(offx, offy);
       distPercent = distance / maskAlgo.cache.targetDistanceOpening;
       factor -= util.blindoutPercent(1 - distPercent, 3);
 
       offx = rx + maskAlgo.cache.openingOffset - algo.obj[i].x;
       distance = Math.sqrt(offx * offx + offy * offy);
-      angle = geometryCalc.getAngle(offx, offy);
       distPercent = distance / maskAlgo.cache.targetDistanceOpening;
       factor -= util.blindoutPercent(1 - distPercent, 3);
 
@@ -458,9 +454,24 @@ var testAlgo;
     {
       snowflakeAlgo.cache.lineWidth = 0.9 + 0.02 * algo.presetRadius;
       snowflakeAlgo.cache.intersect = Math.max(4.5, 0.6 * algo.presetRadius);
+      snowflakeAlgo.cache.xOffset = Math.sin(Math.PI / 3) * snowflakeAlgo.cache.intersect;
+      snowflakeAlgo.cache.yOffset = Math.cos(Math.PI / 3) * snowflakeAlgo.cache.intersect;
       snowflakeAlgo.cache.cWidthSmall = 0.5 * algo.presetRadius;
       snowflakeAlgo.cache.cWidthMain = 1.5 * algo.presetRadius;
       snowflakeAlgo.cache.presetRadius = algo.presetRadius;
+    }
+    // The crossing lines around the end of an arm, for the offset from there
+    snowflakeAlgo.getSmallTip = function(offx, offy, lines)
+    {
+      offx = Math.abs(offx);
+      offy = Math.abs(offy);
+      var distance = Math.sqrt(offx * offx + offy * offy);
+      var angle = geometryCalc.getAngle(offx, offy) * lines;
+      var a = Math.sin(angle) * distance;
+      var c = Math.abs(Math.cos(angle) * distance);
+      a = a / snowflakeAlgo.cache.lineWidth / lines;
+      c = c / snowflakeAlgo.cache.cWidthSmall;
+      return 1 - (a * a) + 1 - (c * c) - 1;
     }
     snowflakeAlgo.getMapPixelColor = function(i, rx, ry, r, g, b)
     {
@@ -485,33 +496,18 @@ var testAlgo;
 
       var intersect = snowflakeAlgo.cache.intersect;
       if (distance > intersect) {
-        var xOffset = Math.sin(Math.PI / 3) * intersect;
-        var yOffset = Math.cos(Math.PI / 3) * intersect;
-        var smallTips = [
-          {"x": 0,        "y": intersect,  "inScope": (ry + intersect < algo.obj[i].y)},
-          {"x": 0,        "y": -intersect, "inScope": (ry - intersect > algo.obj[i].y)},
-          {"x": xOffset,  "y": yOffset,    "inScope": ((rx < algo.obj[i].x) && (ry < algo.obj[i].y))},
-          {"x": xOffset,  "y": -yOffset,   "inScope": ((rx < algo.obj[i].x) && (ry > algo.obj[i].y))},
-          {"x": -xOffset, "y": yOffset,    "inScope": ((rx > algo.obj[i].x) && (ry < algo.obj[i].y))},
-          {"x": -xOffset, "y": -yOffset,   "inScope": ((rx > algo.obj[i].x) && (ry > algo.obj[i].y))},
-        ];
-        for (var n = 0; n < smallTips.length; n++) {
-          var offset = smallTips[n];
-          if (offset.inScope) {
-            var realx = rx + offset.x;
-            var realy = ry + offset.y;
-            var realOffx = Math.abs(realx - algo.obj[i].x);
-            var realOffy = Math.abs(realy - algo.obj[i].y);
-            var realDistance = Math.sqrt(realOffx * realOffx + realOffy * realOffy);
-            var realAngle = geometryCalc.getAngle(realOffx, realOffy);
-            realAngle *= lines;
-            a = Math.sin(realAngle) * realDistance;
-            c = Math.abs(Math.cos(realAngle) * realDistance);
-            cWidth = snowflakeAlgo.cache.cWidthSmall;
-            a = a / aWidth / lines;
-            c = c / cWidth;
-            factor = Math.max(factor, 1 - (a * a) + 1 - (c * c) - 1);
-          }
+        // The arms this place is beside: up or down, and one of the four others
+        var objx = algo.obj[i].x;
+        var objy = algo.obj[i].y;
+        if (ry + intersect < objy) {
+          factor = Math.max(factor, snowflakeAlgo.getSmallTip(offx, ry + intersect - objy, lines));
+        } else if (ry - intersect > objy) {
+          factor = Math.max(factor, snowflakeAlgo.getSmallTip(offx, ry - intersect - objy, lines));
+        }
+        if (rx != objx && ry != objy) {
+          var tipx = rx + ((rx < objx) ? snowflakeAlgo.cache.xOffset : -snowflakeAlgo.cache.xOffset);
+          var tipy = ry + ((ry < objy) ? snowflakeAlgo.cache.yOffset : -snowflakeAlgo.cache.yOffset);
+          factor = Math.max(factor, snowflakeAlgo.getSmallTip(tipx - objx, tipy - objy, lines));
         }
       }
 
@@ -619,7 +615,7 @@ var testAlgo;
         tips = 6;
         angle = geometryCalc.getAngle(offx, offy);
         angle *= (tips / 2);
-        a = Math.abs(Math.sin(angle) * distance);
+        var a = Math.abs(Math.sin(angle) * distance);
         var c = Math.abs(Math.cos(angle) * distance);
         var aWidth = 1.0;
         var cWidth = algo.presetSize;
@@ -689,7 +685,7 @@ var testAlgo;
       var angle = geometryCalc.getAngle(offx, offy) * lines;
       var a = Math.abs(Math.sin(angle) * distance);
       a = a / steeringwheelAlgo.cache.lineWidth / lines;
-      c = Math.abs(Math.cos(angle) * distance);
+      var c = Math.abs(Math.cos(angle) * distance);
       c = c / steeringwheelAlgo.cache.lineLength;
       factor = 1 - (a * a) - (c * c);
 
@@ -1190,45 +1186,32 @@ var testAlgo;
       return;
     };
 
-    // Combine RGB color from color channels
-    util.mergeRgb = function(r, g, b)
-    {
-      // Stay within boundaries for the final color
-      r = Math.max(0, Math.min(255, Math.round(r)));
-      g = Math.max(0, Math.min(255, Math.round(g)));
-      b = Math.max(0, Math.min(255, Math.round(b)));
-
-      return ((r << 16) + (g << 8) + b);
-    }
-
+    // Add a color to the one the map has at a place
     util.getColor = function(r, g, b, mRgb)
     {
+      // Outside the shape: nothing to add
+      if (r < 0.5 && g < 0.5 && b < 0.5) {
+        return mRgb;
+      }
       // Stay within boundaries for the input values (do not overshoot in calculation)
-      r = Math.max(0, Math.min(255, Math.round(r)));
-      g = Math.max(0, Math.min(255, Math.round(g)));
-      b = Math.max(0, Math.min(255, Math.round(b)));
+      r = (r > 255) ? 255 : ((r > 0) ? Math.round(r) : 0);
+      g = (g > 255) ? 255 : ((g > 0) ? Math.round(g) : 0);
+      b = (b > 255) ? 255 : ((b > 0) ? Math.round(b) : 0);
 
-      // split rgb in to components
-      var pointr = (mRgb >> 16) & 0x00FF;
-      var pointg = (mRgb >> 8) & 0x00FF;
-      var pointb = mRgb & 0x00FF;
-
-      // add the color to the algo.mapped location
-      pointr += r;
-      pointg += g;
-      pointb += b;
-
-      // set algo.mapped point
-      return util.mergeRgb(pointr, pointg, pointb);
+      // Add what is there, within boundaries for the final color
+      r += (mRgb >> 16) & 0x00FF;
+      g += (mRgb >> 8) & 0x00FF;
+      b += mRgb & 0x00FF;
+      return ((r > 255 ? 255 : r) << 16) + ((g > 255 ? 255 : g) << 8) + (b > 255 ? 255 : b);
     }
-    
+
     // Blind out towards 0 percent
     util.blindoutPercent = function(percent, sharpness)
     {
       if (undefined === sharpness) {
         sharpness = 1;
       }
-      if (percent < 0) {
+      if (percent <= 0) {
         return 0;
       }
       // Normalize input
@@ -1274,16 +1257,16 @@ var testAlgo;
           b = rgb & 0x00FF;
         }
 
-        for (var ry = my - algo.boxRadius; ry < my + algo.boxRadius + 2; ry++) {
-          for (var rx = mx - algo.boxRadius; rx < mx + algo.boxRadius + 2; rx++) {
-            // Draw only if edges are on the map
-            if (rx < width && rx > -1 && ry < height && ry > -1) {
-              // DEVELOPMENT: Draw a box for debugging.
-              //algo.map[ry][rx] = util.getColor(0, 0, 80, algo.map[ry][rx]);
+        // the part of the object's area that is on the map
+        var endx = Math.min(width, mx + algo.boxRadius + 2);
+        var endy = Math.min(height, my + algo.boxRadius + 2);
+        for (var ry = Math.max(0, my - algo.boxRadius); ry < endy; ry++) {
+          for (var rx = Math.max(0, mx - algo.boxRadius); rx < endx; rx++) {
+            // DEVELOPMENT: Draw a box for debugging.
+            //algo.map[ry][rx] = util.getColor(0, 0, 80, algo.map[ry][rx]);
 
-              // add the object color to the mapped location
-              algo.map[ry][rx] = shape.getMapPixelColor(i, rx, ry, r, g, b);
-            }
+            // add the object color to the mapped location
+            algo.map[ry][rx] = shape.getMapPixelColor(i, rx, ry, r, g, b);
           }
         }
 

@@ -36,9 +36,12 @@ class QJSEngine;
  * (they share one thread). While one of these lives, the script its engine
  * runs is stopped once it has run for too long, as an error the caller sees.
  *
- * The time is counted by the watching thread as it goes, never read off a
- * clock: a computer that slept, or was held up as a whole, stops nothing.
- * Cheap enough for every tick of every effect (a lock, no system call).
+ * What counts is the time the script runs on a processor: on a busy computer
+ * it waits its turn, and that is not its fault. Held up that way it has five
+ * times its allowance, counted by the watching thread as it goes and never
+ * read off a clock: a computer that slept stops nothing. Cheap enough for
+ * every tick of every effect (a lock; only the watching thread, ten times a
+ * second, asks the system).
  */
 class QLC_ENGINE_EXPORT ScriptWatch final
 {

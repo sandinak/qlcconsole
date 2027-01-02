@@ -12,6 +12,12 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 
 ## [Unreleased]
 
+- **0.7: Remap Fixtures no longer crashes in a show with a cue on two groups that share a light** (the crash hunt, 2027-01-01; in 0.6 too): that cue was made again while the remap went through the show, and the one it replaced was deleted under it. It is made once now, when all is remapped. `Crashes_Test::remapWithACueOnAGroup`.
+- **0.7: an effect you give to somebody arrives whole** (in 0.6 too). **Import…** dropped its words, drawn path and picture, and so did **Save to My Effects…**. If the other computer had a different script of the same name (two people's "my-effect"), it ran that one without a word; now yours goes beside it. A file or script made for a newer qlcconsole is refused and says so, where it loaded and lit nothing. `EffectFile_Test` (engine/test/effectfile).
+- **0.7: two scripts called the same are both there** (in 0.6 too). With a copy of one of our effects in your own scripts folder, every look on ours stayed dark. Both are listed now, ours as *(built-in)*, and a show always gets the one it names. `EffectFile_Test::aCopyWithTheSameNameHidesNothing`, `twoScriptsWithOneName`.
+- **0.7: Save to My Effects… keeps a script that only the open show has**, so the effect plays in your other shows too. `EffectFile_Test::aScriptOnlyTheShowHas`.
+- **0.7: Edit Script… on an effect that comes with qlcconsole offers a copy of your own to edit.** It wrote into the app itself, and the next update took your changes away. `EffectFile_Test::aCopyToEdit`.
+- **0.7: what an effect promises is checked before every release**: no effect, setting, default or option that shipped goes away or moves, so effects made with 0.7 play the same in the versions after it. `EffectFile_Test::whatIsReleasedStays`.
 - **0.7: a board pulled out while its Key Labels window is open no longer crashes the app** (the crash hunt; in 0.6 too), nor does a new job, a page set or another board plugged in meanwhile. The board's drawing is made again once what was opened from it is shut. `SurfaceMap_Test::aBoardPulledAsItsKeyLabelsAreOpen`.
 - **0.7: Undo pressed twice in a row on the plot, at a change from before the patch was locked, undoes one step** (the crash hunt). The second press asked again under the first question and took its step away, and answering the first then crashed when none was left. `Monitor_Test::undoPressedAgainAsItAsksUndoesOnce`.
 - **0.7: a turned plot no longer keeps a processor busy** (the crash hunt; in 0.6 too). With the Lighting Studio's plot turned (**⟳**) and a truss, riser or tower on it, each paint turned their names back upright and so asked for the next one: about a thousand paints a second for as long as it was on screen. `PlotAlignment_Test::aTurnedPlotComesToRest`.
@@ -492,6 +498,7 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 - **0.7: a show from someone else can't take a file of yours with it** when you save it (0.6.2 too).
 - **0.7: an effect runs only a script file** (found 2026-12-31): a look whose script is some other kind of file, or one far too big for a script (over 2 MB), says so in place of trying to run it, and so does a helper it needs. The effect list, Export Effect and the script editor read scripts the same way, and the editor no longer offers Save for a file it couldn't read, which put an empty script in its place. A sound is played only from a file. `EffectInstance_Test::onlyAScriptFileIsReadAsOne`, `EffectFit_Test::aFileTooBigForAScriptIsLeftAlone`, `AudioMessage_Test::onlyAFileGetsADecoder`.
 - **0.7: three matrix patterns keep up on large grids** (found 2027-01-01): **Random Single** and **Random Fill Single** made a picture for every pixel each time they started over, which took half a second on a 64 × 32 grid and much longer on a larger one, where 0.7's time limit for scripts then stopped them. **ConnectDots** in **Tree (N-1)** mode came close to that limit at its highest settings. They take a few milliseconds now, and look the same. `RGBScript_Test::randomSinglesLightEachPixelOnce`, `::connectDotsTreeIsQuick`.
+- **0.7: a busy computer can't get a good script stopped** (found 2027-01-01): the time limit for scripts counted the time that passed, so a large matrix pattern on a computer busy with other work could be stopped, and its matrix stayed dark. It counts the time the script runs now; one that never ends is stopped as before. **Flying Objects** draws the same pictures two to five times faster. `ScriptWatch_Test::oneThatIsHeldUpIsNotStopped`, `RGBScript_Test::flyingObjectsAreQuick`.
 - **0.7: an Avolites file (.d4) is taken whole or not at all** (found 2026-12-31) by the Fixture Editor: a cut-off one opened as if it were all there, and a mode without a name lost every mode after it. `QLCFixtureDef_Test::anAvolitesFileIsReadWholeOrNotAtAll`.
 - **0.7: on Run, the row of the cue that plays is green at once** (UI review 2026-12-30, as the rest of this block): after a GO only its first cell was, until something else drew the list again. `CueRunner_Test::thePlayingRowIsPaintedWhole`. [The Run tab](docs/features/show-tree.md).
 - **0.7: what STOP ALL stopped, and the way back, is always on Run's message row**, before the crash offer and never only in *+2 More*; the line about a show's fixture files waits for Design. `RunTabStable_Test::whatWasStoppedIsAlwaysSaid`.
@@ -792,6 +799,47 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 - Windows CI on main b266b5aaf: mainbar_test's Show Tree check no longer expects a » at 1280/1024 px (with the show controls icons only, Windows' font fits every button; with no », every button must be on the bar); the Windows Test step sets QLC_SLOW_BUILD, under which showscale_test reports its wall-clock budgets instead of asserting them (the runner ran it in 61 s and 116 s on the same code; asserted still on the gate's Release leg and CI's Linux job).
 - Two shot-only tests failed on main and the gate never ran them: Lesson 1.4's picture pointed at the cue's Hold box, hidden since the Edit tab's **Next cue plays on** row took its place (the lesson's handout, student page, teacher guide and slides now say **Next cue plays on ▸ Auto-follow after 2**, and the picture marks that row); the lesson's typed steps now fail on a box that isn't on show. `effectRowLiveShots` (Fire Spread's layer page at 1024 px scrolled sideways by 10-13 px: an *applies to 0 of 2* note held its column at its one-line width beside the value's **Make reusable**; it now wraps, and the Front / Behind buttons elide at 80 px) runs its no-sideways-scroll check in every gate run, pictures only with `--shots`. A one-off effect's value no longer wraps a word or two a line beside **Make reusable** at 1024 px: with nothing to say about reach it takes that column too, and the link drops under it when beside it would need more than two lines (checked at 1024, 1280 and 1470). A callout's number in the help and course pictures never sits on other words on show: the next free place round its control is taken, and CourseShow_Test fails a picture where none is free.
 - Windows CI flakes of main's f87308028 run: courseshow_test (210-280 s against the 300 s a program) is two programs, courseshow_test and courseshowlevels_test; webaccess_test's exit 127 was its PIN-log message handler appending from two threads (heap corruption), now under a lock; a Windows test that dies without a FAIL! line prints its log's tail and the event log's crash record.
+
+## [0.6.3] - 2027-01-02
+
+0.6.3 is a fix release for shows in use. If you only read one line: if your
+spotters use phones, **set a PIN in Show Settings**, because a phone now holds
+or arms a hazard only in a show that has one. And editing a show while it
+plays, unplugging a board and opening another show are safer. Update before
+your next show.
+
+Shows open as they did in 0.6.2, with nothing to convert.
+
+### Known issues
+
+- On Windows, Pad Run, the pad's focus, walk and follow spot, MSC in and
+  MIDI timecode in are off for now; the emergency stop works on every pad.
+
+### Changed
+
+- **A phone holds or arms a hazard only in a show with a PIN** (safety). **If your spotters use phones, set a PIN in Show Settings before your next show**, and give it to them. Without one a spotter's phone reads **NO PIN SET**, and Show Review lists the hazard as an error, since it can't fire. **KILL** on the phone always works.
+
+### Fixed
+
+- **Editing a show while it plays is safe at every moment.** An edit can no longer crash the app, or reach the lights half made.
+- **A timeline plays on, on time, when something it uses is deleted.**
+- **OSC in and MIDI Show Control in can be turned on in Connections.** Their boxes stayed greyed. The page's buttons that lead to other tabs work too, and so does a **Set Up…** in **Control ▸ Control Surfaces…** that leads to Connections.
+- **On Linux, MIDI Time Code and MIDI Show Control come in**, and a pad's pressure no longer counts as another press of it.
+- **MIDI boards and game controllers can be unplugged at any time** without risking a crash, also while their input profile or **Key Labels** window is open.
+- **Mackie Control and OpenDeck boards can't hold the console up.** On Linux, MIDI going out to two boards at once no longer mixes.
+- **The audio input reads any device right**, whatever rate and channels it has. The beat, LTC timecode, audio effects and **Audio Triggers** could hear rubbish.
+- **Choosing another audio input no longer silences what listens to it.** LTC timecode, audio effects and **Audio Triggers** go on with the new one.
+- **Audio Triggers and Audio Spectrum:** deleting one **Audio Triggers** widget no longer stops another, its bars also start what is on a Virtual Console page you haven't opened yet, and an **Audio Spectrum** matrix follows its group when lights are added or taken out.
+- **The tempo stays as it was when the computer is busy**, with the beat from a MIDI clock or the audio input.
+- **A damaged show opens, and can't hold up the app or the lights.** Before you save it, look in Show Status for **problems loading the show**.
+- **An effect whose script can't be used says so.** And the script editor no longer offers **Save** for a file it couldn't read, which left an empty script in its place.
+- **Remap Fixtures no longer crashes** in a show with cues on groups that share a light.
+- **Quitting no longer crashes** with Focus Mode on, or with Run in a window of its own.
+- **Opening another show:** a big one opens as fast as it should with the **DMX Monitor** window open, **Connections** lists the right universes, and a page in a window of its own no longer leaves an empty window behind.
+- **A light given another mode is drawn by its new mode at once** on the plot, not after the show is opened again.
+- **A turned plot no longer keeps the computer busy** for as long as it is on screen.
+- **Right-click menus and Simple Desk:** two more crashes fixed.
+- **The web page says so when a file is too big for it.** The browser could show a broken connection instead.
 
 ## [0.6.2] - 2026-12-31
 

@@ -9,7 +9,7 @@
 */
 (function() {
     var effect = new Object;
-    effect.apiVersion  = 1;
+    effect.apiVersion  = 2;
     effect.name        = "Matrix Strobe";
     effect.description = "Strobe hits on the beat: the whole matrix, boxes, blocks or rows";
     effect.author      = "qlcconsole";

@@ -281,6 +281,7 @@ add_library(${module_name} SHARED
     scriptwatch.cpp scriptwatch.h
     effectscriptcache.cpp effectscriptcache.h
     lookstackcheck.cpp lookstackcheck.h
+    effectfile.cpp effectfile.h
     effectpresetcache.cpp effectpresetcache.h
     qlcbundle.cpp qlcbundle.h
     bundlecache.cpp bundlecache.h
