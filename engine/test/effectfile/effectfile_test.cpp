@@ -89,6 +89,12 @@ QByteArray EffectFile_Test::get(const QString &path) const
     return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
 }
 
+/* A list of ours. Git gives it Windows line ends on Windows. */
+QStringList EffectFile_Test::lines(const QString &path) const
+{
+    return QString::fromUtf8(get(path)).remove(QLatin1Char('\r')).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+}
+
 QLCPalette *EffectFile_Test::effect(const QString &scriptPath, const QString &name)
 {
     QLCPalette *p = new QLCPalette(QLCPalette::Effect, m_doc);
@@ -470,7 +476,7 @@ void EffectFile_Test::whatIsReleasedStays()
 {
     const QStringList now = asItIs();
     QVERIFY(now.size() > 500);
-    QStringList promised = QString::fromUtf8(get(QStringLiteral(PROMISE_FILE))).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+    QStringList promised = lines(QStringLiteral(PROMISE_FILE));
 
     QHash<QString, QStringList> settings;       // effect|setting -> its line
     for (const QString &line : now)
@@ -532,7 +538,7 @@ void EffectFile_Test::aScriptSaysTheApiItUses()
 {
     QMap<QString, int> brought;
     int newest = 0;
-    for (const QString &line : QString::fromUtf8(get(QStringLiteral(API_FILE))).split(QLatin1Char('\n'), Qt::SkipEmptyParts))
+    for (const QString &line : lines(QStringLiteral(API_FILE)))
         if (!line.startsWith(QLatin1Char('#')))
         {
             brought.insert(line.section(QLatin1Char(' '), 1).trimmed(), line.section(QLatin1Char(' '), 0, 0).toInt());

@@ -1898,6 +1898,29 @@ QByteArray redScript(int red)
                           " return effect; })()").arg(red).toUtf8();
 }
 
+/** The person whose computer this is, until it goes: their own scripts and
+ *  effects are in HOME, on Windows in USERPROFILE. */
+class ComputerOf
+{
+public:
+    explicit ComputerOf(const QTemporaryDir &home)
+        : m_home(qgetenv("HOME"))
+        , m_profile(qgetenv("USERPROFILE"))
+    {
+        put(home.path().toLocal8Bit(), home.path().toLocal8Bit());
+    }
+    ~ComputerOf() { put(m_home, m_profile); }
+
+private:
+    Q_DISABLE_COPY(ComputerOf)
+    static void put(const QByteArray &home, const QByteArray &profile)
+    {
+        qputenv("HOME", home);
+        qputenv("USERPROFILE", profile);
+    }
+    const QByteArray m_home, m_profile;
+};
+
 void writeScript(const QString &name, const QByteArray &source)
 {
     const QDir folder = EffectScriptCache::userScriptsDirectory();
@@ -1919,11 +1942,9 @@ QByteArray sourceOf(const QLCPalette *p)
 void LookEditor_Test::anEffectGoesToAnotherComputer()
 {
     QTemporaryDir hers, his, between;
-    const QByteArray wasHome = qgetenv("HOME");
-    struct Restore { QByteArray h; ~Restore() { qputenv("HOME", h); } } restore{ wasHome };
     const QString file = between.filePath("Her effect.qxfx");
     {
-        qputenv("HOME", hers.path().toUtf8());
+        const ComputerOf her(hers);
         writeScript("my-effect.js", redScript(255));
         Doc doc(this);
         doc.effectScriptRunner()->cache()->rescan();
@@ -1940,7 +1961,7 @@ void LookEditor_Test::anEffectGoesToAnotherComputer()
         QVERIFY2(QFile::exists(file), qPrintable(answers.said.join(" / ")));
     }
     {
-        qputenv("HOME", his.path().toUtf8());
+        const ComputerOf him(his);
         writeScript("my-effect.js", redScript(1));
         Doc doc(this);
         doc.effectScriptRunner()->cache()->rescan();
@@ -1974,13 +1995,8 @@ void LookEditor_Test::anEffectGoesToAnotherComputer()
 void LookEditor_Test::editingOneOfOursMakesACopy()
 {
     QTemporaryDir home, app;
-    const QByteArray wasHome = qgetenv("HOME");
-    qputenv("HOME", home.path().toUtf8());
-    struct Restore
-    {
-        QByteArray h;
-        ~Restore() { qputenv("HOME", h); EffectScriptCache::setSystemDirectoriesOverride(QString(), QString()); }
-    } restore{ wasHome };
+    const ComputerOf mine(home);
+    struct Restore { ~Restore() { EffectScriptCache::setSystemDirectoriesOverride(QString(), QString()); } } restore;
     const QString ours = app.filePath("glow.js");
     {
         QFile f(ours);
@@ -2004,10 +2020,10 @@ void LookEditor_Test::editingOneOfOursMakesACopy()
     QVERIFY(sourceOf(p).contains("effect.name = \"My Glow\""));
     QCOMPARE(p->effectStringParam("word"), QString("OZ"));
     // A script of their own is simply opened.
-    const QString mine = p->scriptPath();
+    const QString copy = p->scriptPath();
     ed.slotEditEffectScript();
     QCOMPARE(answers.said.size(), 3);
-    QCOMPARE(p->scriptPath(), mine);
+    QCOMPARE(p->scriptPath(), copy);
     QFile f(ours);
     QVERIFY(f.open(QIODevice::ReadOnly) && f.readAll().contains("\"Glow\""));
 }

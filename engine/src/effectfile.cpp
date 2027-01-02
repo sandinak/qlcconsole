@@ -279,7 +279,7 @@ bool EffectFile::install(EffectScriptCache *scripts, EffectPresetCache *presets,
     if (comesWithThisApp && (appsOwn || !saysWhose))
     {
         /* The app's own, as this version has it: its settings keep their
-           names and meaning from version to version (EffectPromise_Test). */
+           names and meaning from version to version (EffectFile_Test). */
     }
     else if (appsOwn)
     {
