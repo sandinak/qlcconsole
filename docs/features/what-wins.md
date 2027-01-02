@@ -106,6 +106,12 @@ When the steps have settled, the winner goes through these, in order:
 Blackout takes a parked light out too, and so does Blind. In Operate, Blind
 changes the picture only: the stage plays on.
 
+**STOP ALL** stops cues, hits, effects, scenes and the timeline at once, with
+no fade. It turns off **Highlight**, and lets go of the Simple Desk, the
+Virtual Console's sliders and **Hold at end**. Curtains stay where they are, until the next GO. A
+parked light stays parked. **Fade and stop** fades Highlight and Hold at end
+out with the look, and leaves the Simple Desk alone.
+
 ### A hazer that ignores Blackout
 
 **Blackout** turns every hazard off, and a hazer set to **Ignore Blackout**
@@ -113,12 +119,6 @@ is one of them. It stays armed, and the next GO to a cue that sets or keeps it
 runs it again, **even while Blackout is still on**. Letting Blackout go turns
 it off once more, until the GO after that. To keep it off in Blackout whatever
 the cues do, leave **Ignore Blackout** unticked.
-
-**STOP ALL** stops cues, hits, effects, scenes and the timeline at once, with
-no fade. It turns off **Highlight**, and lets go of the Simple Desk, the
-Virtual Console's sliders and **Hold at end**. Curtains stay where they are, until the next GO. A
-parked light stays parked. **Fade and stop** fades Highlight and Hold at end
-out with the look, and leaves the Simple Desk alone.
 
 ## Lights, curtains, lasers and flames
 
