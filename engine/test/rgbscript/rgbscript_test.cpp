@@ -724,7 +724,9 @@ void RGBScript_Test::flyingObjectsAreQuick()
         "   .map(function(v) { return v.toString(16); }).join(' '); })")).call({ algo });
     QCOMPARE(balls.toString(), QStringLiteral("ffc800 0 c86400 c86400 0 c86400 c86400 0"));
 
-    // Each call of Math's is counted, for every place of 10 objects of 40 x 40.
+    /* Each call of Math's is counted, for every place of 10 objects of 40 x 40.
+       The objects lie where chance puts them: up to 16 calls a place then, and
+       24 and more before this was quick. */
     const QJSValue work = engine.evaluate(QStringLiteral(
         "(function(algo) {"
         " var calls = 0, worst = 0, at = '';"
@@ -736,7 +738,7 @@ void RGBScript_Test::flyingObjectsAreQuick()
         " shapes.forEach(function(shape) {"
         "   algo.setSelectedAlgo(shape); calls = 0; algo.rgbMap(160, 90, 0xff8040, 1);"
         "   if (calls > worst) { worst = calls; at = shape; } });"
-        " return worst <= 14 * 10 * 42 * 42 ? 'quick' : at + ': ' + worst; })")).call({ algo });
+        " return worst <= 18 * 10 * 42 * 42 ? 'quick' : at + ': ' + worst; })")).call({ algo });
     QCOMPARE(work.toString(), QStringLiteral("quick"));
 }
 
