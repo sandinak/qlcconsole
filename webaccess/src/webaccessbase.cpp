@@ -578,18 +578,17 @@ bool WebAccessBase::servePng(QHttpResponse *resp, const QString &reqUrl) const
     if (reqUrl.contains(QLatin1String("..")))
         return false;
     QString localFilePath = QString(":%1").arg(reqUrl);
-    QFile resFile(localFilePath);
-    if (!resFile.exists())
-    {
-        // A picture of the show (a widget's background, a button's icon), by
-        // its path on this computer -- only those, not any file on the disk.
-        localFilePath = reqUrl;
-        resFile.setFileName(localFilePath);
-        if (!resFile.exists() || !isShowImage(reqUrl))
-            localFilePath = webFilePath(reqUrl.mid(1));
-    }
+    if (!QFile::exists(localFilePath))
+        localFilePath = webFilePath(reqUrl.mid(1));
 
     return sendFile(resp, localFilePath, "image/png");
+}
+
+bool WebAccessBase::serveShowImage(const QHttpRequest *req, QHttpResponse *resp, const QString &contentType) const
+{
+    // The address as the browser sent it, where a space is %20
+    const QString path = QUrl::fromPercentEncoding(req->url().path().toUtf8());
+    return isShowImage(path) && sendFile(resp, path, contentType);
 }
 
 bool WebAccessBase::serveWebFile(QHttpResponse *resp, const QString &reqUrl, const QString &contentType) const
@@ -946,22 +945,22 @@ WebAccessBase::CommonRequestResult WebAccessBase::handleCommonHTTPRequest(QHttpR
 #endif
     else if (reqUrl.endsWith(".png"))
     {
-        if (servePng(resp, reqUrl))
+        if (serveShowImage(req, resp, "image/png") || servePng(resp, reqUrl))
             return CommonRequestResult::Handled;
     }
     else if (reqUrl.endsWith(".jpg") || reqUrl.endsWith(".jpeg"))
     {
-        if (isShowImage(reqUrl) && sendFile(resp, reqUrl, "image/jpg"))
+        if (serveShowImage(req, resp, "image/jpg"))
             return CommonRequestResult::Handled;
     }
     else if (reqUrl.endsWith(".bmp"))
     {
-        if (isShowImage(reqUrl) && sendFile(resp, reqUrl, "image/bmp"))
+        if (serveShowImage(req, resp, "image/bmp"))
             return CommonRequestResult::Handled;
     }
     else if (reqUrl.endsWith(".svg"))
     {
-        if (isShowImage(reqUrl) && sendFile(resp, reqUrl, "image/svg+xml"))
+        if (serveShowImage(req, resp, "image/svg+xml"))
             return CommonRequestResult::Handled;
     }
     else if (reqUrl.endsWith(".ico"))

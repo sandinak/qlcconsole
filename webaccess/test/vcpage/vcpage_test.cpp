@@ -19,6 +19,8 @@
 
 #include <QtTest>
 #include <QTcpServer>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
 #include <QRegularExpression>
 #include <QWebSocket>
 
@@ -202,6 +204,55 @@ void VCPage_Test::thePageHasEveryControl()
 
     // As many boxes closed as opened, or the rest of the console is drawn inside one
     QCOMPARE(html.count("<div"), html.count("</div>"));
+}
+
+void VCPage_Test::aBackgroundShowsWhateverItsName()
+{
+    const QDir folder(m_home.filePath("Feb Show (Hysteria)"));
+    QVERIFY(QDir().mkpath(folder.path()));
+    const QStringList names = { "haze.png", "blue haze.png", "caf\u00e9 #2.jpg", "50% it's.svg", "a & b.bmp" };
+    auto make = [&folder](const QString &name) {
+        QFile f(folder.filePath(name));
+        return f.open(QIODevice::WriteOnly) && f.write("picture " + name.toUtf8()) > 0;
+    };
+    quint32 id = 10;
+    for (const QString &name : names)
+    {
+        QVERIFY(make(name));
+        add<VCLabel>(m_vc, m_doc, id++, "Label")->setBackgroundImage(folder.filePath(name));
+    }
+    QVERIFY(make("not in the show.png") && make("not in the show.jpg"));
+
+    QNetworkAccessManager net;
+    auto get = [this, &net](const QByteArray &path) {
+        const QByteArray base = "http://127.0.0.1:" + QByteArray::number(m_web->listenPort());
+        std::unique_ptr<QNetworkReply> reply(net.get(QNetworkRequest(QUrl::fromEncoded(base + path))));
+        if (!QTest::qWaitFor([&reply]() { return reply->isFinished(); }, 5000))
+            return QByteArray("no answer");
+        return reply->error() == QNetworkReply::NoError ? reply->readAll() : QByteArray();
+    };
+
+    // As a browser does: the addresses the page itself gives
+    const QString html = m_web->getVCHTML();
+    const QRegularExpression address("background-image: url\\(([^)]*)\\)");
+    QList<QByteArray> asked;
+    auto found = address.globalMatch(html);
+    while (found.hasNext())
+        asked << found.next().captured(1).toLatin1();
+    QCOMPARE(asked.size(), names.size());
+    QList<QByteArray> served, expected;
+    for (const QByteArray &path : std::as_const(asked))
+        served << get(path);
+    for (const QString &name : names)
+        expected << "picture " + name.toUtf8();
+    std::sort(served.begin(), served.end());
+    std::sort(expected.begin(), expected.end());
+    QCOMPARE(served, expected);
+
+    QByteArray other = asked.first();
+    other = other.left(other.lastIndexOf('/') + 1);
+    QCOMPARE(get(other + "not%20in%20the%20show.png"), QByteArray());
+    QCOMPARE(get(other + "not%20in%20the%20show.jpg"), QByteArray());
 }
 
 void VCPage_Test::aCueListShowsItsTimes()
