@@ -220,7 +220,16 @@ ring:{on:['pars','steps','bars','cyc'],target:1,move:1,at:[-2.2,1.7],under:['blu
 const NAMES={'fire-spread':'Fire Spread','spell-spread':'Spell Spread',rainbow:'Rainbow','color-chase':'Color Chase',firelight:'Firelight',ballyhoo:'Ballyhoo','stage-shape':'Stage Shape',sweep:'Sweep',followspot:'Followspot','matrix-ripple':'Matrix Ripple','matrix-spiral':'Matrix Spiral','matrix-kaleidoscope':'Matrix Kaleidoscope','matrix-noise':'Matrix Noise','matrix-rain':'Matrix Rain','matrix-eq':'Matrix EQ',ring:'Ring','mirror-ball':'Mirror Ball'};
 // the wall: eight boxes of 8 by 8 pixels
 const BW=4,BH=2,BX=8,WALLF=[];for(let r=0;r<BH*BX;r++)for(let c=0;c<BW*BX;c++)WALLF.push({...RGB,id:1+(r/BX|0)*BW+(c/BX|0),head:(r%BX)*BX+c%BX,heads:BX*BX,hasDimmer:false,hasPanTilt:false,pos:{x:-c*.1,y:0,z:2-r*.1},grid:{col:c,row:r,cols:BW*BX,rows:BH*BX}});
-const LED=new Float32Array(WALLF.length*3);
+// Fast flashing is held to three flashes a second. When a tenth of the lights would flash faster, each waits a third
+// of a second between its flashes and keeps what it showed. A flash is a rise in brightness, as the strongest colour or as the eye weighs them.
+const calm=n=>({hi:new Uint8Array(n*2),ref:new Float32Array(n*2),at:new Float64Array(n*3).fill(-9),out:Array(n).fill(0)});
+const hold=(s,v,now)=>{const n=s.out.length,G=k=>Math.pow(k/255,2.2);let full=0;for(let i=0;i<n;i++)if(s.at[i*3]>now-1.1)full++;const lim=full>n*.1;
+ for(let i=0;i<n;i++){const c=v[i]||0,r=c>>16&255,g=c>>8&255,b=c&255,m=[Math.max(r,g,b)/255,.2126*G(r)+.7152*G(g)+.0722*G(b)],e=[.25,.1];let up=false;
+  for(let k=0;k<2;k++)if(!s.hi[i*2+k]&&m[k]>s.ref[i*2+k]+e[k])up=true;
+  if(up){if(lim&&(s.at[i*3+2]>now-.34||s.at[i*3]>now-1))continue;s.at[i*3]=s.at[i*3+1];s.at[i*3+1]=s.at[i*3+2];s.at[i*3+2]=now}
+  for(let k=0;k<2;k++){const q=i*2+k;if(s.hi[q]){if(m[k]<s.ref[q]-e[k]){s.hi[q]=0;s.ref[q]=m[k]}else s.ref[q]=Math.max(s.ref[q],m[k])}else if(m[k]>s.ref[q]+e[k]){s.hi[q]=1;s.ref[q]=m[k]}else s.ref[q]=Math.min(s.ref[q],m[k])}
+  s.out[i]=c}return s.out};
+const LED=new Float32Array(WALLF.length*3),RAW=new Uint32Array(WALLF.length),b8=(v,d)=>cl((v||0)*d,0,255)|0;let keep=calm(WALLF.length);
 let fixt=[],built=0,box={},far=0,startFrom=null,startOrder=null,palettes={};
 const rig=()=>{fixt=sc.wall?WALLF:sc.on.flatMap(k=>RIG[k]).map(f=>({...f}));
  if(!sc.wall){const n=fixt.length;fixt.forEach((f,i)=>{f.grid??={col:i,row:0,cols:n,rows:1}});
@@ -232,7 +241,7 @@ const aimed=()=>{if(sc.wall||!sc.target||sc.own)return;built++;const p=[who.x,gr
  fixt.forEach((f,i)=>{f.fromTarget=d[i];if(f.hasPanTilt){const a=toPT(nrm(sub([p[0],p[1]+(sc.js||id)=='stage-shape'?0:1,p[2]],f.at)));f.sceneTarget={x:-p[0],y:-p[2],z:p[1],pan:a.pan,tilt:a.tilt};f.lookAim={pan:a.pan/f.panRange,tilt:a.tilt/f.tiltRange}}});
  startFrom=new Float32Array(d).buffer;startOrder=new Int32Array(d.map((v,i)=>i).sort((a,b)=>d[a]-d[b])).buffer};
 const look=()=>{const c=(P.cols||[]).map(rgb);palettes={look:{colors:c,dimmer:1,ownColors:c.length}}};
-const start=()=>{st={};t0=t;fx=sc.own?null:SC[sc.js||id]()};
+const start=()=>{st={};keep=calm(WALLF.length);t0=t;fx=sc.own?null:SC[sc.js||id]()};
 const put3=(j,c)=>{TG[j]+=c[0];TG[j+1]+=c[1];TG[j+2]+=c[2]};
 const step=dt=>{t+=dt;const now=t-t0,bp=now*bpm/60;
  if(sc.fly)return fly(dt);
@@ -241,7 +250,7 @@ const step=dt=>{t+=dt;const now=t-t0,bp=now*bpm/60;
  const inp={_time:now,_dt:dt,_bpm:bpm,_beat:bp%1,_beatPos:bp,_beatCount:Math.floor(bp),_fade:1,_spread:!!sc.along,_spreadAmount:P.p.spread??1,_fromTargetFar:far,_targetAimed:!!sc.target,_floorBox:box,_placesBuilt:built,_cueTime:5,_startFrom:startFrom,_startOrder:startOrder,_startFar:far,_runs:0};
  if(sc.along&&P.p.spread!=null)fixt.forEach((f,i)=>f.phase=(sc.on[0]=='movers'?i/fixt.length:(f.at[0]+W)/(2*W))*P.p.spread);
  const out=fx.tick(fixt,inp,palettes,par,st,{});
- if(sc.wall){for(let i=0;i<fixt.length;i++){const o=out[i]||{},d=o.dimmer??o.level??1;LED[i*3]=(o.r||0)*d;LED[i*3+1]=(o.g||0)*d;LED[i*3+2]=(o.b||0)*d}return}
+ if(sc.wall){for(let i=0;i<fixt.length;i++){const o=out[i]||{},d=o.dimmer??o.level??1;RAW[i]=b8(o.r,d)<<16|b8(o.g,d)<<8|b8(o.b,d)}hold(keep,RAW,t).forEach((c,i)=>{LED[i*3]=c>>16&255;LED[i*3+1]=c>>8&255;LED[i*3+2]=c&255});return}
  clear();const un=sc.under?rgb(sc.under[0]):{r:0,g:0,b:0},ul=sc.under?sc.under[1]:1,c0=P.cols&&P.cols[0]?rgb(P.cols[0]):un;
  if(sc.low){RIG.pars.forEach(f=>put3(f.j*3,[.02,.03,.16]));RIG.bars.forEach(f=>put3(f.j*3,[.01,.015,.07]))}
  fixt.forEach((f,i)=>{const o=out[i]||{},b=sc.low?c0:un,bl=sc.low?1:ul,own=o.r!=null,c=own?[o.r,o.g,o.b]:[b.r,b.g,b.b];

@@ -11,7 +11,7 @@ the look's own colours. More than 70 come with qlcconsole. Here are 15.
 
 Press **Try it** on any of them to play with it here. That's the app's own effect
 running on a drawing in your browser. The follow spot is the exception: that one is
-only a drawing, with a stick to push.
+only a drawing, with a stick to push. Wide flashes are held to three a second here.
 
 Every clip was recorded in the app. The stage clips are its
 [Rig Overview](/features/rig-overview/), and the pixel clips are its effect

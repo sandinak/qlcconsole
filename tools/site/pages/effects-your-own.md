@@ -43,7 +43,7 @@ No code needed. If you do like code, an effect is one short script.
 
 1. Open the effect designer: **+ Palette ▸ Effect** in the Show Tree's Library, or
    **+ New** in **Build ▸ Effects** (the Everything [view](../../../docs/features/getting-started.md#views)). On a cue's layer, it's **+ Effect ▾ ▸ Effect Palette…** in the Workbench.
-2. Pick an effect and the lights to **Try on**. It plays at once, on the rig or in the
+2. Pick an effect, and the lights to **Try on** (a cue's layer has its own). It plays at once, on the rig or in the
    [Rig Overview](/features/rig-overview/).
 3. Move its settings until you like it. Nothing in the show changes yet.
 4. Keep it:
