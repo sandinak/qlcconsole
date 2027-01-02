@@ -31,6 +31,7 @@
 #include "qlcengine_export.h"
 
 class EditLive;
+class Fixture;
 class Doc;
 
 /** @addtogroup engine Engine
@@ -168,8 +169,10 @@ private:
     void push();
     QString layerName(quint32 layerId) const;
     /** The level an effect on layer @a layerId works from: its Dimmer look,
-     *  else full; under the list master. */
-    int effectBase(quint32 layerId) const;
+     *  else full; under list master @a master. */
+    int effectBase(quint32 layerId, qreal master) const;
+    /** An effect is moving a colour emitter of @a f now. */
+    bool isEffectOnEmitters(const Fixture *f) const;
     bool seed(quint32 layerId, Ride *out) const;
     void treeChanged();
     /** In Design: each virtual dimmer's level under its ride read again

@@ -199,12 +199,23 @@ bool LayerRides::seed(quint32 layerId, Ride *out) const
                     virtuals = st->cueVirtualDimmers(stageCue());
                 virtualsRead = true;
             }
-            // A colour the cue does not light on it: dark, at 0.
             const auto vd = virtuals.constFind(fid);
             out->channel.insert(fid, ch);
-            out->full.insert(fid, vd != virtuals.constEnd() ? vd->full : QHash<quint32, uchar>());
-            const int look = vd != virtuals.constEnd() ? vd->level : 0;
-            const uchar level = uchar(qBound(0, qRound(look * out->scale), 255));
+            if (vd == virtuals.constEnd())
+            {
+                /* No colour of the cue's own on it. Pixels an effect alone
+                   lights play at the level it works from, and a ride scales
+                   that: read as 0, their strip said 0% under a moving meter
+                   and the first touch put them out (bench walk 2027-01-02).
+                   With no effect on it either: dark, at 0. */
+                const uchar from = uchar(effectBase(layerId, out->scale));
+                out->full.insert(fid, QHash<quint32, uchar>());
+                out->base.insert(fid, isEffectOnEmitters(f) ? from : uchar(0));
+                out->under.insert(fid, from);
+                continue;
+            }
+            out->full.insert(fid, vd->full);
+            const uchar level = uchar(qBound(0, qRound(vd->level * out->scale), 255));
             out->base.insert(fid, level);
             out->under.insert(fid, level);
             continue;
@@ -245,7 +256,7 @@ int LayerRides::level(quint32 layerId) const
         if (u != nullptr && u->isEffectOn(it.key(), ch))
         {
             if (steady < 0)
-                steady = effectBase(layerId);
+                steady = effectBase(layerId, masterOf(stageCue()));
             v = steady;
         }
         top = qMax(top, v);
@@ -253,7 +264,17 @@ int LayerRides::level(quint32 layerId) const
     return top;
 }
 
-int LayerRides::effectBase(quint32 layerId) const
+bool LayerRides::isEffectOnEmitters(const Fixture *f) const
+{
+    Universe *u = f != nullptr ? m_doc->inputOutputMap()->universe(f->universe()) : nullptr;
+    if (u != nullptr)
+        for (quint32 e : QLCPalette::virtualDimmerChannels(f))
+            if (u->isEffectOn(f->id(), e))
+                return true;
+    return false;
+}
+
+int LayerRides::effectBase(quint32 layerId, qreal master) const
 {
     ShowTreeController *st = m_doc->showTree();
     ResolvedCue rc;
@@ -263,11 +284,11 @@ int LayerRides::effectBase(quint32 layerId) const
             {
                 const int dim = QLCPalette::lookDimmerValue(m_doc, ShowTreeController::scenePalettes(rl));
                 if (dim >= 0)
-                    return qBound(0, qRound(dim * masterOf(stageCue())), 255);
+                    return qBound(0, qRound(dim * master), 255);
                 break;
             }
     // No Dimmer look: an effect works from full.
-    return qBound(0, qRound(255 * masterOf(stageCue())), 255);
+    return qBound(0, qRound(255 * master), 255);
 }
 
 QList<quint32> LayerRides::riddenLayers() const
@@ -541,7 +562,10 @@ bool LayerRides::reseatVirtual()
         return false;
     QHash<quint32, ShowTreeController::VirtualDimmer> virtuals;
     bool read = false, moved = false;
-    for (Ride &r : m_rides)
+    for (auto ride = m_rides.begin(); ride != m_rides.end(); ++ride)
+    {
+        Ride &r = ride.value();
+        int from = -1;
         for (auto it = r.under.begin(); it != r.under.end(); ++it)
         {
             if (!read)
@@ -551,7 +575,9 @@ bool LayerRides::reseatVirtual()
                 read = true;
             }
             const auto vd = virtuals.constFind(it.key());
-            const uchar now = uchar(qBound(0, qRound((vd != virtuals.constEnd() ? vd->level : 0) * r.scale), 255));
+            if (vd == virtuals.constEnd() && from < 0)
+                from = effectBase(ride.key(), r.scale);     // as seed()
+            const uchar now = uchar(vd != virtuals.constEnd() ? qBound(0, qRound(vd->level * r.scale), 255) : from);
             if (vd != virtuals.constEnd())
                 r.full.insert(it.key(), vd->full);
             if (now != it.value())
@@ -560,5 +586,6 @@ bool LayerRides::reseatVirtual()
                 moved = true;
             }
         }
+    }
     return moved;
 }

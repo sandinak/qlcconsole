@@ -55,6 +55,7 @@ private slots:
     void aHeldHitGoesAtItsRelease();
     void aCueShownFromAnywhereArmsItsHits();
     void aLayerUnderAFlickerKeepsItsFader();
+    void pixelsAnEffectAloneLightsRideFromItsLevel();
     void aStartOnlyKeyOnALookPlaysItsRunAgain();
 
 private:

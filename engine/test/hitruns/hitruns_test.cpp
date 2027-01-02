@@ -873,6 +873,68 @@ void HitRuns_Test::aLayerUnderAFlickerKeepsItsFader()
     QCOMPARE(fader, QSet<int>{ 121 });
 }
 
+/* The bench walk, 2027-01-02: pixels with an effect on them and no colour or
+   Dimmer of the cue's own. Their strip said 0% under a moving meter, and the
+   first touch of the fader put them out at any level. */
+void HitRuns_Test::pixelsAnEffectAloneLightsRideFromItsLevel()
+{
+    ShowTreeController *st = m_doc->showTree();
+    Fixture *pixel = new Fixture(m_doc);        // red, green, blue: no dimmer
+    pixel->setName("Pixel");
+    QLCFixtureDef *def = pixel->genericRGBPanelDef(1, Fixture::RGB, false);
+    pixel->setFixtureDefinition(def, pixel->genericRGBPanelMode(def, Fixture::RGB, false, 100, 100));
+    pixel->setAddress(100);
+    QVERIFY(m_doc->addFixture(pixel));
+    QVERIFY(!pixel->hasDimmer());
+    QLCPalette *rainbow = new QLCPalette(QLCPalette::Effect, m_doc);
+    rainbow->setName("Rainbow");
+    rainbow->setScriptPath(resources() + "effectscripts/rainbow.js");
+    m_doc->addPalette(rainbow);
+    ShowTree::Target t;
+    t.fixtures << pixel->id();
+    const quint32 layer = st->addLayer(m_cue, t);
+    LayerRides *rides = m_doc->controlMap()->layerRides();
+    st->pickCue(m_cue);
+    m_show->wait(300);
+    QCOMPARE(rides->level(layer), 0);           // nothing lights it: dark
+    QVERIFY(st->setLayerLook(m_cue, layer, st->lookForPalette(rainbow->id())));
+    // The brightest of its three, over a while: where the rainbow plays.
+    const auto top = [&]() {
+        int v = 0;
+        for (int i = 0; i < 12; ++i)
+        {
+            m_show->wait(35);
+            const QByteArray out = m_doc->inputOutputMap()->universe(0)->preGMValues();
+            for (int c = 100; c < 103; ++c)
+                v = qMax(v, int(uchar(out.at(c))));
+        }
+        return v;
+    };
+    m_show->wait(400);
+    QVERIFY2(top() > 250, "the rainbow does not play");
+    QCOMPARE(rides->level(layer), 255);
+    // Half: the rainbow goes on, at half.
+    QVERIFY(rides->ride(layer, 128));
+    m_show->wait(100);
+    int at = top();
+    QVERIFY2(qAbs(at - 128) <= 3, qPrintable(QString::number(at)));
+    // Stored as a Dimmer look: still at half, never scaled twice.
+    QString why;
+    QVERIFY2(rides->store(&why), qPrintable(why));
+    const ShowTree::Layer *l = st->cue(m_cue)->layer(layer);
+    QVERIFY(l != nullptr && l->look(ShowTree::KeyDimmer) != nullptr);
+    m_show->wait(400);
+    at = top();
+    QVERIFY2(qAbs(at - 128) <= 3, qPrintable(QString::number(at)));
+    QCOMPARE(rides->level(layer), 128);
+    // Let go: the cue as it is stored now.
+    rides->drop();
+    m_show->wait(400);
+    at = top();
+    QVERIFY2(qAbs(at - 128) <= 3, qPrintable(QString::number(at)));
+    QCOMPARE(rides->level(layer), 128);
+}
+
 /* A key on a look itself (no hit) is on until it is stopped: its run over,
    Start only plays it again, as a Virtual Console button does. */
 void HitRuns_Test::aStartOnlyKeyOnALookPlaysItsRunAgain()
