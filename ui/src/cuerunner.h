@@ -79,7 +79,7 @@ namespace ShowTree { struct Section; }
  * click LOADs at once (it becomes STANDBY). Double-click = jump to it now
  * (a sub-cue: its cue first). GO plays the loaded cue, else the next; into a
  * cue with sub-cues it plays the first and holds; Sub GO the next sub-cue;
- * Back the previous main cue; Sub Back the previous sub-cue.
+ * Back the main cue before the last GO; Sub Back the previous sub-cue.
  *
  * The VC sizes (compact, list) are an info area over a button area: the
  * info takes what the widget grows by (a larger cue name, more upcoming

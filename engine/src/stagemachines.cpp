@@ -426,7 +426,7 @@ int StageMachines::backStep(const Chaser *list)
            : list->cameFrom() >= 0 ? list->cameFrom() : playable(from + dir);
     if (to < 0 && list->runOrder() == Function::Loop)
         to = playable(dir < 0 ? count - 1 : 0);
-    return to;
+    return list->waitingStepFrom(to);
 }
 
 QString StageMachines::backMoves(const Chaser *list) const

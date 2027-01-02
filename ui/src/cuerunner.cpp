@@ -4495,8 +4495,9 @@ void CueRunner::updateStates()
 
 QString CueRunner::backTip()
 {
-    return tr("Back (⌘⇧↩): the previous main cue (its sub-cues dropped). Shift + click: back to the "
-              "beginning, the list's first cue is next and nothing plays until GO");
+    return tr("Back (⌘⇧↩): the cue before the last GO (its sub-cues dropped), past any that follow on by "
+              "themselves. Shift + click: back to the beginning, the list's first cue is next and nothing "
+              "plays until GO");
 }
 
 void CueRunner::refreshMachines(const Chaser *ch)

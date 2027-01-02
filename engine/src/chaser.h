@@ -492,6 +492,11 @@ public:
     /** Where Back goes when it isn't the step before: the step a link or a
      *  loop brought this one from; -1: the step before, as ever. */
     int cameFrom() const;
+    /** Where a Back that would land on @a step goes: in a Show Tree list, the
+     *  nearest step at or before it that waits for GO (the others follow on by
+     *  themselves, straight back to where Back was pressed); none, and in any
+     *  other chaser, @a step. */
+    int waitingStepFrom(int step) const;
     /** Any step links or loops. */
     bool hasLinks() const;
     /** The steps from @a from on, in the order the list goes on to play

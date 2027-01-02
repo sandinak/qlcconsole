@@ -1052,6 +1052,7 @@ bool ShowControl::execute(const Request &request)
                 }
                 if (to < 0 && chaser->runOrder() == Function::Loop)
                     to = playable(dir < 0 ? count - 1 : 0);   // round to the last
+                to = chaser->waitingStepFrom(to);             // past those that follow on
                 emit cueTaken(Back, chaser->id(), held ? -1 : from, held ? -1 : chaser->currentSubCueIndex(),
                               to < 0 ? from : to, -1);
             }

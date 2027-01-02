@@ -1206,6 +1206,12 @@ int Chaser::cameFrom() const
     return m_runner != NULL ? m_runner->cameFrom() : -1;
 }
 
+int Chaser::waitingStepFrom(int step) const
+{
+    QMutexLocker runnerLocker(const_cast<QRecursiveMutex*>(&m_runnerMutex));
+    return m_runner != NULL && step >= 0 ? m_runner->waitingStepFrom(step) : step;
+}
+
 bool Chaser::currentLoop(LoopState *out) const
 {
     QMutexLocker runnerLocker(const_cast<QRecursiveMutex*>(&m_runnerMutex));

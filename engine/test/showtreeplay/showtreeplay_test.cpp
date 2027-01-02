@@ -3014,6 +3014,83 @@ void ShowTreePlay_Test::backWhileADeletedCueIsHeldPlaysTheCueBeforeIt()
     QCOMPARE(st->runningCue(listId), cues[1]);
 }
 
+void ShowTreePlay_Test::backGoesPastCuesThatFollowOn()
+{
+    // 1 GO, 2 GO, 3 and 4 follow on by themselves, 5 GO, 6 GO.
+    ShowTreeController *st = m_doc->showTree();
+    ShowControl *sc = m_doc->showControl();
+    QList<quint32> cues;
+    const quint32 listId = levelsList({ 20, 40, 80, 120, 160, 200 }, &cues);
+    auto chaser = [&]() { return qobject_cast<Chaser *>(m_doc->function(st->cueList(listId)->chaser)); };
+    for (int i : { 2, 3 })
+    {
+        Cue c = *st->cue(cues[i]);
+        c.hold = i == 2 ? 200 : 0;
+        QVERIFY(st->setCue(c));
+    }
+    const ShowControl::Command go = ShowControl::Go, back = ShowControl::Back;
+    auto press = [&](ShowControl::Command what, int ticks = 30) {
+        return sc->execute({ what, QString(), QString() }) ? int(settle(ticks)[0]) : -1;
+    };
+    QCOMPARE(press(go), 20);
+    QCOMPARE(press(go), 40);
+    QCOMPARE(press(go), 160);                   // 3, 4 and 5 by one GO
+    QCOMPARE(press(go), 200);
+    // Back: 5, then 2, the cue that GO was pressed on, then 1. It went 5, 5, 5.
+    QSignalSpy taken(sc, &ShowControl::cueTaken);
+    QCOMPARE(press(back), 160);
+    QCOMPARE(press(back), 40);
+    QCOMPARE(taken.last().at(4).toInt(), 1);    // the log and the crew's phones are told 2, not 4
+    QCOMPARE(st->runningCue(listId), cues[1]);
+    QCOMPARE(press(back), 20);
+    QCOMPARE(press(back), 20);                  // the first: it stays
+    QVERIFY(chaser()->isRunning());
+    // The next GOs play them all again, as written.
+    QCOMPARE(press(go), 40);
+    QCOMPARE(press(go, 3), 80);                 // in the middle of it
+    QCOMPARE(press(back, 3), 40);               // Back there undoes that GO too
+    QCOMPARE(press(go), 160);
+    QCOMPARE(st->runningCue(listId), cues[4]);
+
+    // None before it waits: the cue before, as ever (it plays on from there).
+    for (int i : { 0, 1 })
+    {
+        Cue c = *st->cue(cues[i]);
+        c.hold = 200;
+        QVERIFY(st->setCue(c));
+    }
+    QCOMPARE(press(back, 1), 120);
+    QCOMPARE(press(go), 160);
+}
+
+void ShowTreePlay_Test::backIntoALoopThatRunsUntilGo()
+{
+    // 1 GO, then 2 and 3 go round by themselves until a GO takes it to 4. The
+    // last GO was pressed in the loop: Back is into it, not past it to cue 1.
+    ShowTreeController *st = m_doc->showTree();
+    ShowControl *sc = m_doc->showControl();
+    QList<quint32> cues;
+    const quint32 listId = levelsList({ 20, 40, 80, 120 }, &cues);
+    for (int i : { 1, 2 })
+    {
+        Cue c = *st->cue(cues[i]);
+        c.hold = 400;
+        QVERIFY(st->setCue(c));
+    }
+    QVERIFY(st->setCueLink(cues[2], cues[1], Cue::LoopUntilGo));
+    auto press = [&](ShowControl::Command what, int ticks) {
+        return sc->execute({ what, QString(), QString() }) ? int(settle(ticks)[0]) : -1;
+    };
+    QCOMPARE(press(ShowControl::Go, 5), 20);
+    QCOMPARE(press(ShowControl::Go, 5), 40);
+    QCOMPARE(press(ShowControl::Go, 30), 120);
+    QCOMPARE(st->runningCue(listId), cues[3]);
+    press(ShowControl::Back, 5);
+    QVERIFY2(st->runningCue(listId) == cues[1] || st->runningCue(listId) == cues[2],
+             "Back went past the loop the last GO was pressed in");
+    QCOMPARE(press(ShowControl::Go, 30), 120);
+}
+
 void ShowTreePlay_Test::theFirstCueDeletedLeavesTheListsStartingState()
 {
     /* The first cue deleted while on stage: the next GO is not the list

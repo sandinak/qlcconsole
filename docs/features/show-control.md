@@ -45,6 +45,13 @@ A **cue list** is a chase (a chaser). Its steps are the **cues**.
   another cue; point at it to see which. Never in Operate.
 - **GO** is ⌘↩ and **Back** ⌘⇧↩, in every window, and in
   **Control** → GO / Back (Main Cue List).
+- **Back** undoes the last GO (0.7). A cue that follows on by itself
+  (**Next cue plays on: Auto-follow**) is no place to go back to, as it would
+  run straight on again: Back goes past it to the nearest cue before that
+  waits for GO. With 1 and 2 on GO and 3 and 4 following on to 5, Back on 5
+  goes to 2. Every way to press Back does the same, and the Run tab's and the
+  phones' *Back moves…* line says what that Back moves. A chaser that isn't a
+  Show Tree list steps back one at a time, as in QLC+.
 - **Back** on the first cue a list plays (or the first one not skipped)
   leaves that cue on stage and the list playing: there is no cue before
   it, and the line says *cue 1 is the first: it stays*. A GO already

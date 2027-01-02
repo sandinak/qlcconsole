@@ -1963,6 +1963,20 @@ void TrackBack_Test::aJumpSaysWhichCurtainItMoves()
     act(c, { Jump, 0 });
     land(c);
     QCOMPARE(at("Main drape curtain"), 0);
+    // Cue 2 opens it and follows on to 3: Back there goes past 2, to 1, and
+    // says before the press that it shuts it.
+    auto follows = *st->cue(st->cueOfStep(m_list, 1));
+    follows.hold = 0;
+    QVERIFY(st->setCue(follows));
+    act(c, { Go, 0 });
+    land(c);
+    QCOMPARE(c->currentStepIndex(), 2);
+    QCOMPARE(at("Main drape curtain"), 255);
+    QVERIFY2(machines->backMoves(c).contains(shuts), qPrintable(machines->backMoves(c)));
+    act(c, { Back, 0 });
+    land(c);
+    QCOMPARE(c->currentStepIndex(), 0);
+    QCOMPARE(at("Main drape curtain"), 0);
 }
 
 void TrackBack_Test::noPreviewControlClosesTheCurtain_data()

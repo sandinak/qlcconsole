@@ -1502,7 +1502,7 @@ int ChaserRunner::getNextStepIndex()
     {
         // Back from a step a link or a loop brought: to where it came from.
         if (cameFrom() >= 0)
-            return cameFrom();
+            return waitingStepFrom(cameFrom());
     }
     else
     {
@@ -1518,7 +1518,35 @@ int ChaserRunner::getNextStepIndex()
         next = nextStepIndexIgnoringSkips();
     }
     m_lastRunStepIdx = from;
-    return next >= 0 && m_chaser->isStepSkipped(next) ? -1 : next;
+    if (next >= 0 && m_chaser->isStepSkipped(next))
+        return -1;
+    return m_pendingAction.m_action == ChaserPreviousStep ? waitingStepFrom(next) : next;
+}
+
+int ChaserRunner::waitingStepFrom(int step) const
+{
+    /* Back undoes the last GO (the owner's pick, 2027-01-02). A cue that
+       follows on by itself is no place to go back to: it went straight on
+       again to the cue Back was pressed on, so Back never got past it. The
+       cue before them that waits for GO is, and so is one in a loop that runs
+       until GO; with neither, the step before, as ever. A Show Tree list
+       only: a plain chaser steps one at a time, as in QLC+. */
+    if (!m_chaser->holdsAtEnd() || !linksPlay() || m_chaser->runOrder() != Function::SingleShot)
+        return step;
+    const QList<ChaserStep> steps = m_chaser->steps();
+    auto waits = [&](int i) {
+        if (stepDuration(i) == Function::infiniteSpeed())
+            return true;
+        int to = -1, times = 0;
+        for (int last = i; last < steps.count(); ++last)
+            if (Chaser::resolveLink(steps, last, &to, &times) && times == ChaserStep::LinkUntilGo && to <= i)
+                return true;
+        return false;
+    };
+    for (int i = qMin(step, int(steps.count()) - 1); i >= 0; --i)
+        if (!m_chaser->isStepSkipped(i) && waits(i))
+            return i;
+    return step;
 }
 
 int ChaserRunner::nextStepIndexIgnoringSkips()
@@ -1697,7 +1725,7 @@ bool ChaserRunner::write(MasterTimer *timer, QList<Universe *> universes)
         if (m_lastRunStepIdx >= 0)
         {
             m_pendingAction.m_action = ChaserSetStepIndex;
-            m_pendingAction.m_stepIndex = m_lastRunStepIdx;
+            m_pendingAction.m_stepIndex = waitingStepFrom(m_lastRunStepIdx);
         }
         else
         {

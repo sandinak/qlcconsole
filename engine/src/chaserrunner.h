@@ -184,6 +184,8 @@ public:
 
     /** Chaser::cameFrom(). */
     int cameFrom() const;
+    /** Chaser::waitingStepFrom(). */
+    int waitingStepFrom(int step) const;
     /** Chaser::currentLoop(). */
     bool currentLoop(ChaserLoopState *out) const;
     /** The times each counted loop has gone round so far, by the function of

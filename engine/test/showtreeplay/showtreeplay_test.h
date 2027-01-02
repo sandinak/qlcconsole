@@ -116,6 +116,11 @@ private slots:
     /** Back while a deleted cue is held plays the cue before it; with the
      *  first cue deleted, the held cue stays and the list runs on. */
     void backWhileADeletedCueIsHeldPlaysTheCueBeforeIt();
+    /** Back goes to the last cue that waits for GO, past those that follow on
+     *  by themselves: it used to come straight back, and never got further. */
+    void backGoesPastCuesThatFollowOn();
+    /** A loop that runs until GO counts as a place that waits for GO. */
+    void backIntoALoopThatRunsUntilGo();
     /** The first cue deleted on stage keeps the list's starting state: no
      *  ghost of it on a later Back. */
     void theFirstCueDeletedLeavesTheListsStartingState();

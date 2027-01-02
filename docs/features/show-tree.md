@@ -1629,7 +1629,8 @@ The tree marks a link **→ 12** and a loop **↺ from 1 until GO** in its flags
 column, and the Run tab says which time round it is on.
 
 - **Back** goes to the cue you came from, over a link or round a loop, and
-  takes a count back with it.
+  takes a count back with it. A loop that runs until GO is a place Back stops
+  at, as the last GO was pressed in it.
 - **A jump** to a cue (a double-click, a cue number) starts a counted loop
   from the beginning.
 - **Skipped cues.** A link to a skipped cue plays the next one after it. A
@@ -4469,7 +4470,7 @@ strobe inside a chorus.
   in its tooltip).
 - **Cue-only:** what the sub-cues change doesn't pass on. Cue 5 starts from
   cue 4's own state, however far Sub GO got (D9).
-- **Back** (⌘⇧↩) goes to the previous main cue; **Sub Back** (⌥⌘⇧↩) to the
+- **Back** (⌘⇧↩) goes to the main cue before the last GO; **Sub Back** (⌥⌘⇧↩) to the
   previous sub-cue. Show control fires a sub-cue by its number (`/go 4.2`,
   MSC GO 4.2), and `/subgo` / `/subback` step ([Show control](show-control.md)).
 - Under the hood, cue 4's step plays a hidden chaser of the sub-cues'
@@ -4758,6 +4759,9 @@ In more detail:
   **Sub Back** (⌥⌘⇧↩), **Back** (⌘⇧↩), **Pause** / **Resume** (holds the
   fade and an auto-follow's wait) and **Stop** (⌘⇧Esc, or Ctrl+Shift+Backspace
   on Windows and Linux, stops everything).
+  **Back** undoes the last GO (0.7): cues that follow on by themselves
+  (Auto-follow) came with that GO, so one Back goes past them to the cue
+  before, which waits for you.
   Back and a jump land on the cue as GO from the top would
   ([Tracking](#tracking)).
   With a game controller connected, **GO**, **Back**, **Sub GO**, **Sub
