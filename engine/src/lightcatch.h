@@ -109,6 +109,10 @@ public:
     /** What each has caught of someone standing at @p at (metres; only where
      *  on the stage counts); @p there false: nobody. */
     const QVector<Caught> &person(StageBeams &stage, bool there, const QVector3D &at, double reach);
+    /** The same for several at once: how far each head has each of the people
+     *  standing at @p at in its light, a row of at.size() for each head.
+     *  Worked out again only when somebody, a light or the stage moved. */
+    const QVector<float> &people(StageBeams &stage, const QVector<QVector3D> &at, double reach);
 
     /** The share of a light whose pool is @p pool wide (its radius, metres)
      *  for something @p width wide with its middle @p distance from the
@@ -137,8 +141,12 @@ private:
         QVector3D middle;           ///< a ball round all of it, to pass it over
         float size = 0.0f;
     };
-    void place(StageBeams &stage);
+    /** False: everything is where it was. */
+    bool place(StageBeams &stage);
     void clear();
+    /** How far @p l's head at @p p has someone whose feet are at @p foot in
+     *  its light. */
+    static float personShare(const Light &l, const Place &p, const QVector3D &foot, float wide);
     /** A closed drape or a wall is between @p a and @p b: looked for over
      *  the floor there, so the deck and the risers are not. */
     bool between(const BeamOcclusion::Model &sight, QVector3D a, QVector3D b) const;
@@ -153,6 +161,9 @@ private:
     bool m_placed = false;
     bool m_some = false;            ///< m_caught holds something
     quint64 m_sight = 0;            ///< the stage it was placed on
+    QVector<float> m_people;        ///< people()'s last answer, and what it was for
+    QVector<QVector3D> m_peopleAt;
+    double m_peopleReach = -1.0;
 };
 
 /** @} */

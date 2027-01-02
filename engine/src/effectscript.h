@@ -136,8 +136,8 @@ public:
      *  reason, where it would have run without what it asks for: no light,
      *  and no word. Raise it in the release that adds to the API
      *  (docs/dev/EFFECTSCRIPT_API.md, "API versions"): 1 is 0.6 and before,
-     *  2 is 0.7. */
-    static constexpr int ApiVersion = 2;
+     *  2 is 0.7, 3 is 0.8. */
+    static constexpr int ApiVersion = 3;
     int         apiVersion()   const { return m_apiVersion; }
     /** Generator content version (effect.version; default 1). Bumped by the
      *  author when params/behaviour change; used to reason about Effects
@@ -230,6 +230,19 @@ public:
      *  as "_caught", by the look's catches and reach. Declared as
      *  `effect.catches = true`. */
     bool        wantsCaught() const { return m_wantsCaught; }
+    /** It lights who is singing (the Voices effect, VoiceLights): each tick
+     *  gets how lit each head is by the people whose mics are up, and where
+     *  a pointing one goes, as "_voices". Declared as `effect.voices =
+     *  true`. */
+    bool        wantsVoices() const { return m_wantsVoices; }
+    /** What it answers is a share of the level its layer gives a light (the
+     *  Catch effects, Voices): it fades with that level, and is never over
+     *  it. */
+    bool        sharesLevel() const { return m_wantsCaught || m_wantsVoices; }
+    /** It follows live inputs (LiveInputs): it is given lights only, never a
+     *  hazard, a relay or a curtain (LiveInputs::mayDrive()). */
+    bool        followsLiveInputs() const
+    { return m_wantsVoices || m_dataChannelKeys.contains(QLatin1String("live")); }
     /** It reads the cue's time as "_cueTime" (seconds): the look's Length,
      *  else the chase step or Show Tree cue it plays in, else its
      *  naturalDurationMs -- what a one-shot's run length is. Declared as
@@ -421,6 +434,7 @@ private:
     QString     m_mirrorPairsParam;
     bool        m_wantsFloorFollow = false;
     bool        m_wantsCaught = false;
+    bool        m_wantsVoices = false;
     bool        m_wantsCueTime = false;
     bool        m_playsPalettes = false;
     bool        m_endsWhenDone = false;

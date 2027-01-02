@@ -167,6 +167,7 @@ bool EffectScript::read(const QString &path)
     m_mirrorPairsParam.clear();
     m_wantsFloorFollow = false;
     m_wantsCaught = false;
+    m_wantsVoices = false;
     m_wantsCueTime = false;
     m_playsPalettes = false;
     m_endsWhenDone = false;
@@ -345,6 +346,7 @@ bool EffectScript::parseMeta()
     m_mirrorPairsParam = jsText(m_script.property("mirrorPairs"));
     m_wantsFloorFollow = m_script.property("floorFollow").toBool();
     m_wantsCaught = m_script.property("catches").toBool();
+    m_wantsVoices = m_script.property("voices").toBool();
     m_wantsCueTime = m_script.property("cueTime").toBool();
     m_playsPalettes = m_script.property("playsPalettes").toBool();
     m_endsWhenDone = m_script.property("endsWhenDone").toBool();

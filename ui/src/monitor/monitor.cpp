@@ -164,6 +164,8 @@
 #include "truss.h"
 #include "pipe.h"
 #include "stand.h"
+#include "liveinputspanel.h"
+#include "liveinputs.h"
 #include "tower.h"
 #include "structurestudioview.h"
 #include "rhiraster.h"
@@ -9431,6 +9433,25 @@ void Monitor::slotEditTarget(quint32 tid)
                               "light is aimed at their chest -- 80% of it."));
     form->addRow(tr("Height:"), personSpin);
 
+    /* Whose microphone: what Voices goes by (LIVE_INPUTS.md). Only once the
+       show has live inputs, or this one has a mic. */
+    QStringList chosenMics = t->mics();
+    QPushButton *micsBtn = new QPushButton(LiveInputsPanel::micsText(chosenMics), &dlg);
+    micsBtn->setObjectName(QStringLiteral("targetMics"));
+    micsBtn->setToolTip(tr("Their microphone, from the show's live inputs (Connections ▸ Show control & sync ▸ "
+                           "Live inputs). Voices lights them when they sing. One person can have more than one."));
+    QMenu *micsMenu = new QMenu(micsBtn);
+    micsBtn->setMenu(micsMenu);
+    connect(micsMenu, &QMenu::aboutToShow, &dlg, [&, micsMenu, micsBtn]() {
+        micsMenu->clear();
+        LiveInputsPanel::fillMicsMenu(micsMenu, m_doc, chosenMics, [&, micsBtn](const QStringList &mics) {
+            chosenMics = mics.mid(0, StageTarget::mostMics());
+            micsBtn->setText(LiveInputsPanel::micsText(chosenMics));
+        });
+    });
+    form->addRow(tr("Mic:"), micsBtn);
+    form->setRowVisible(micsBtn, !m_doc->liveInputs()->isEmpty() || !chosenMics.isEmpty());
+
     /* What it FOLLOWS. A bound target takes its position from the structure
        every time it is read, so moving or restacking the step takes the target
        with it -- which is what actually happens between load-ins. */
@@ -9627,6 +9648,7 @@ void Monitor::slotEditTarget(quint32 tid)
         t->keepMovesFrom(homeWas);
         t->setColor(chosenColor);
         t->setCostumeColor(chosenCostume);
+        t->setMics(chosenMics);
         m_props->setAimSubjectHeight(float(subjSpin->value() * fromDisp_t));
         // Position and subject height both change what a head can reach.
         m_props->notifyStageTargetsChanged();

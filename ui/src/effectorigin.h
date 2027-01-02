@@ -89,6 +89,10 @@ public:
      *  (`effect.catches`: Catch, Color Catch): it runs on lights that cannot
      *  point, and the layer page asks who the person is. */
     static bool scriptCatches(const QString &path);
+    /** Whether the script at @p path lights whoever is singing
+     *  (`effect.voices`: Voices): the layer page says who has a mic, and
+     *  whether it is only for one of them. */
+    static bool scriptFollowsVoices(const QString &path);
     /** Whether the script at @p path plays in steps (EffectScript::runSteps():
      *  a zip, a flash): Once with its Length on auto is one of them. */
     static bool scriptRunsBySteps(const QString &path);

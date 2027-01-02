@@ -34,6 +34,7 @@
 #include "freerotation.h"
 #include "floorfollow.h"
 #include "lightcatch.h"
+#include "liveinputs.h"
 #include "palettenaming.h"
 #include "monitorproperties.h"
 #include "stagetarget.h"
@@ -217,6 +218,8 @@ QString EffectRows::runsOnText(Doc *doc, const QString &key, const QList<Target>
     const bool spins = fixtureTypes.contains(QStringLiteral("freerotate"), Qt::CaseInsensitive);
     // Catch runs on what cannot point; the rest of the layer is what it catches.
     const bool fixed = fixtureTypes.contains(QStringLiteral("fixed"), Qt::CaseInsensitive);
+    // Voices follows live inputs: only what is a light.
+    const bool voices = fixtureTypes.contains(QStringLiteral("light"), Qt::CaseInsensitive);
     bool onlyMovers = true;
     for (const Target &t : targets)
     {
@@ -242,6 +245,12 @@ QString EffectRows::runsOnText(Doc *doc, const QString &key, const QList<Target>
                 misses << f;
                 onlyMovers = onlyMovers && fxi != nullptr && !FloorFollow::cannotPoint(fxi);
             }
+        }
+        else if (voices)
+        {
+            for (quint32 f : st->targetFixtures(t))
+                if (!LiveInputs::mayDrive(doc->fixture(f)) && !misses.contains(f))
+                    misses << f;
         }
         else if (!attr.isEmpty())
             for (quint32 f : st->lookMisses(t, attr))
@@ -280,6 +289,8 @@ QString EffectRows::runsOnText(Doc *doc, const QString &key, const QList<Target>
         QString what;
         if (fixed)          // Catch: what can point is what it catches
             what = (onlyMovers ? tr("%1 can point: caught, not catching") : tr("not %1")).arg(who);
+        else if (voices)
+            what = (one ? tr("%1 is not a light") : tr("%1 are not lights")).arg(who);
         else if (attr == KeyPosition && !spins && !runs.isEmpty())
         {
             bool moveOnly = true;
@@ -307,13 +318,18 @@ QString EffectRows::runsOnText(Doc *doc, const QString &key, const QList<Target>
         }
     }
     // Catch goes by the plot: a light with no place on it stays as if nothing came near.
-    if (fixed && doc->monitorProperties() != nullptr)
+    // Voices too: as if nobody sang.
+    if ((fixed || voices) && doc->monitorProperties() != nullptr)
     {
         Target loose;
         for (quint32 f : fixtures)
             if (!misses.contains(f) && !doc->monitorProperties()->containsFixture(f))
                 loose.fixtures << f;
-        if (!loose.fixtures.isEmpty())
+        if (!loose.fixtures.isEmpty() && voices)
+            count += (loose.fixtures.count() == 1 ? tr(" · %1 is not on the plot, so it lights nobody")
+                                                  : tr(" · %1 are not on the plot, so they light nobody"))
+                         .arg(st->targetLabel(loose));
+        else if (!loose.fixtures.isEmpty())
             count += loose.fixtures.count() == 1
                      ? tr(" · %1 is not on the plot, so it never catches").arg(st->targetLabel(loose))
                      : tr(" · %1 are not on the plot, so they never catch").arg(st->targetLabel(loose));
@@ -405,6 +421,54 @@ static void aimTargetRow(Doc *doc, const ResolvedLayer &layer, quint32 cueId, Ef
                     + EffectRows::tr("moves with the follow spot (%1)").arg(spot);
 }
 
+/** Voices: who has a mic in the live inputs, and whom the layer is for. */
+static void singerRows(Doc *doc, const ResolvedLayer &layer, quint32 cueId, QList<EffectRows::Row> &out)
+{
+    const LiveInputs *inputs = doc->liveInputs();
+    const MonitorProperties *mp = doc->monitorProperties();
+    QStringList singers;
+    for (const StageTarget *t : mp == nullptr ? QList<StageTarget *>() : mp->stageTargets())
+    {
+        const QStringList mics = t->mics();
+        if (std::any_of(mics.begin(), mics.end(), [inputs](const QString &m) { return inputs->indexOf(m) >= 0; }))
+            singers << t->name();
+    }
+    singers.sort(Qt::CaseInsensitive);
+
+    EffectRows::Row who;
+    who.id = QStringLiteral("singers");
+    who.label = EffectRows::tr("Singers");
+    who.tip = singers.isEmpty()
+              ? EffectRows::tr("Until somebody has a mic, the layer plays as it would without this effect.\n"
+                               "Pick whose mic is whose in Connections ▸ Show control & sync ▸ Live inputs, or in "
+                               "a target's own window (Lighting Studio ▸ Edit Target ▸ Mic).")
+              : EffectRows::tr("Who has a mic in the live inputs:\n%1\n"
+                               "Pick whose mic is whose in Connections ▸ Show control & sync ▸ Live inputs.")
+                    .arg(singers.join(QLatin1Char('\n')));
+    const int shown = 4;
+    who.text = singers.isEmpty() ? EffectRows::tr("Nobody has a mic yet (Connections ▸ Live inputs)")
+               : singers.size() <= shown + 1
+                   ? singers.join(QStringLiteral(", "))
+                   : EffectRows::tr("%1 and %2 more").arg(QStringList(singers.mid(0, shown)).join(QStringLiteral(", ")))
+                         .arg(singers.size() - shown);
+    out << who;
+
+    EffectRows::Row only;
+    only.label = EffectRows::tr("Only for");
+    only.noTarget = EffectRows::tr("Anybody who sings");
+    aimTargetRow(doc, layer, cueId, only);
+    if (only.targetId == StageTarget::invalidId())
+        only.origin.clear();
+    else if (const StageTarget *t = mp->stageTarget(only.targetId); t->mics().isEmpty())
+        only.origin = EffectRows::tr("has no mic, so for anybody who sings");
+    else if (!singers.contains(only.text))
+        only.origin = EffectRows::tr("their mic is not in the live inputs");
+    only.inherited = !only.origin.isEmpty();
+    only.tip = EffectRows::tr("Pick somebody with a mic and this layer is only for them. It is the layer's Aim look: "
+                              "lights that can point wait there while nobody sings.");
+    out << only;
+}
+
 QList<EffectRows::Row> EffectRows::rows(Doc *doc, const ResolvedLayer &layer, const QString &key,
                                         const ResolvedValue &v, const QString &carried,
                                         const QList<Target> &span, quint32 cueId)
@@ -481,6 +545,10 @@ QList<EffectRows::Row> EffectRows::rows(Doc *doc, const ResolvedLayer &layer, co
         onItsTargetRow(doc, layer, cueId, r);
         out << r;
     }
+
+    // Voices: whose mics it goes by, and whether it is only for one of them.
+    if (EffectOrigin::scriptFollowsVoices(p->scriptPath()))
+        singerRows(doc, layer, cueId, out);
 
     /* Two colours it has names for: a swatch each, the effect's own, else the
        layer's Colour. */

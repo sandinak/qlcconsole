@@ -28,6 +28,8 @@
 #include "qlcui_export.h"
 
 class ShowControlListener;
+class LiveInputListener;
+class LiveInputsPanel;
 class QPushButton;
 class QComboBox;
 class QCheckBox;
@@ -45,7 +47,7 @@ class ControlSurfacesPanel;
 /**
  * Connections' "Show control & sync" page: every link that controls or
  * clocks the show from outside, in one place -- OSC in, MIDI Show Control
- * in, MIDI timecode, and web access (the show's own setting: whether
+ * in, live inputs, MIDI timecode, and web access (the show's own setting: whether
  * opening it starts the web server, and on which port). Shown beside Connections ▸ Devices when one of
  * the show-control rows there is picked (no tab of its own).
  *
@@ -64,8 +66,10 @@ public:
     /** The listener that owns OSC and the MSC settings (the App's). Until
      *  there is one, OSC and MSC can't be edited. */
     void setListener(ShowControlListener *listener);
+    /** The live inputs' listener, the App's too. */
+    void setLiveInputListener(LiveInputListener *listener);
 
-    /** Show only one link's settings: "surfaces", "osc", "msc", "mtc", "map" or "web"; empty for all
+    /** Show only one link's settings: "surfaces", "osc", "msc", "live", "mtc", "map" or "web"; empty for all
      *  of them ("surfaces": the Control surfaces hub). Connections ▸ Devices calls it for the row picked. */
     void showSection(const QString &key);
 
@@ -75,6 +79,7 @@ public:
 
     /** The Control surfaces hub (every place a surface is set up). */
     ControlSurfacesPanel *surfaces() const { return m_surfaces; }
+    LiveInputsPanel *liveInputs() const { return m_live; }
     /** Where a hub row's Set up… goes. @p from: the panel whose row asked
      *  (Control ▸ Control Surfaces…'s own; null: this page's): a dialog opens
      *  over its window, and its rows are read again after. */
@@ -118,6 +123,7 @@ private:
     QGroupBox *buildWebGroup();
     QGroupBox *buildSurfacesGroup();
     QGroupBox *buildOutGroup();
+    QGroupBox *buildLiveGroup();
 
     /** Show control out: the boxes from the show's settings / the settings
      *  from the boxes (saved with the show). */
@@ -173,6 +179,9 @@ private:
 
     // The Control Map's bindings
     ControlSurfacesPanel *m_surfaces = nullptr;
+
+    // Live inputs: numbers from other apps
+    LiveInputsPanel *m_live = nullptr;
 
     // MIDI timecode
     QComboBox *m_mtcSourceCombo;

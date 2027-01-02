@@ -22,7 +22,8 @@ the universe selected: **Add Universe** (⌘N, anywhere in Connections), **Delet
 
 At the bottom of Devices, **Show control &amp; sync** lists
 what controls or clocks the show from outside — OSC and MIDI Show Control
-cue commands in, MIDI timecode with its sync health — each row with its
+cue commands in, [live inputs](show-control.md#live-inputs-levels-from-the-mixer)
+such as each mic's level, MIDI timecode with its sync health — each row with its
 state; click one to set it up on the right. See
 [Show control (QLab)](show-control.md#checking-the-hookup).
 

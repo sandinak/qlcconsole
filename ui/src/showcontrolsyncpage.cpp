@@ -45,6 +45,7 @@
 #include "speedmasterspanel.h"
 #include "virtualconsole.h"
 #include "showcontrollistener.h"
+#include "liveinputspanel.h"
 #include "timecodesource.h"
 #include "inputoutputmap.h"
 #include "showcontrol.h"
@@ -125,17 +126,18 @@ ShowControlSyncPage::ShowControlSyncPage(Doc *doc, QWidget *parent)
     QVBoxLayout *lay = new QVBoxLayout(content);
     lay->addWidget(noteLabel(tr("Everything outside that controls or clocks the show: cue "
                                 "commands from QLab (or anything that sends OSC or MIDI Show "
-                                "Control), MIDI timecode, web access and the controls that fire things (the Control "
+                                "Control), live inputs, MIDI timecode, web access and the controls that fire things (the Control "
                                 "Map, now in Control ▸ Control Surfaces…). Changes take effect at once."),
                              content));
     m_groups.insert(QStringLiteral("surfaces"), buildSurfacesGroup());
     m_groups.insert(QStringLiteral("osc"), buildOscGroup());
     m_groups.insert(QStringLiteral("msc"), buildMscGroup());
     m_groups.insert(QStringLiteral("out"), buildOutGroup());
+    m_groups.insert(QStringLiteral("live"), buildLiveGroup());
     m_groups.insert(QStringLiteral("mtc"), buildMtcGroup());
     m_groups.insert(QStringLiteral("web"), buildWebGroup());
-    for (const QString &key : { QStringLiteral("surfaces"), QStringLiteral("osc"), QStringLiteral("msc"), QStringLiteral("out"), QStringLiteral("mtc"),
-                                QStringLiteral("web") })
+    for (const QString &key : { QStringLiteral("surfaces"), QStringLiteral("osc"), QStringLiteral("msc"), QStringLiteral("out"), QStringLiteral("live"),
+                                QStringLiteral("mtc"), QStringLiteral("web") })
         lay->addWidget(m_groups.value(key));
     /* At Student these are read, not set (WORKSPACE_LEVELS.md §2,
        Connections): cue commands and timecode are course Level 3.5, web
@@ -143,7 +145,7 @@ ShowControlSyncPage::ShowControlSyncPage(Doc *doc, QWidget *parent)
        a click on it says the level, with the switch. The surfaces box keeps
        its rows: each Set Up… is greyed by itself (ControlSurfacesPanel). */
     for (const QString &key : { QStringLiteral("osc"), QStringLiteral("msc"), QStringLiteral("out"),
-                                QStringLiteral("mtc") })
+                                QStringLiteral("live"), QStringLiteral("mtc") })
         ShowLevel::instance()->bind(m_groups.value(key), QStringLiteral("connections.showcontrol"));
     ShowLevel::instance()->bind(m_groups.value(QStringLiteral("web")), QStringLiteral("connections.webaccess"));
     lay->addStretch();
@@ -565,6 +567,22 @@ void ShowControlSyncPage::setUpSurface(const QString &key, ControlSurfacesPanel 
     }
     else if (key == QLatin1String("pmj") || key == QLatin1String("pads") || key == QLatin1String("devices"))
         emit patchMidiInputRequested();     // the wiring, where inputs are patched
+}
+
+QGroupBox *ShowControlSyncPage::buildLiveGroup()
+{
+    QGroupBox *box = new QGroupBox(tr("Live inputs"), this);
+    box->setObjectName(QStringLiteral("scLiveGroup"));
+    QVBoxLayout *lay = new QVBoxLayout(box);
+    m_live = new LiveInputsPanel(m_doc, box);
+    lay->addWidget(m_live);
+    connect(m_live, &LiveInputsPanel::summaryChanged, this, &ShowControlSyncPage::checkSummary);
+    return box;
+}
+
+void ShowControlSyncPage::setLiveInputListener(LiveInputListener *listener)
+{
+    m_live->setListener(listener);
 }
 
 QGroupBox *ShowControlSyncPage::buildWebGroup()
@@ -1069,6 +1087,7 @@ QList<QStringList> ShowControlSyncPage::summary() const
     return { { QStringLiteral("surfaces"), tr("Control surfaces"), m_surfaces->summary() },
              { QStringLiteral("osc"), tr("OSC in"), osc },
              { QStringLiteral("msc"), tr("MIDI Show Control in"), msc },
+             { QStringLiteral("live"), tr("Live inputs"), m_live->summary() },
              { QStringLiteral("mtc"), tr("MIDI timecode"), m_mtcStatus->text() },
              { QStringLiteral("web"), tr("Web access"), web } };
 }

@@ -782,6 +782,7 @@ private:
 
 private:
     class ShowControlListener *m_showControlListener = nullptr;
+    class LiveInputListener *m_liveInputListener = nullptr;
     Doc* m_doc;
 
     /** Device-agnostic control-surface engine + the PMJ Black 1 overlay

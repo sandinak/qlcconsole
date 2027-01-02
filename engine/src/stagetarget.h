@@ -36,6 +36,7 @@
 #include <QVector3D>
 #include <QSizeF>
 #include <QString>
+#include <QStringList>
 #include <QMutex>
 #include <QVector>
 #include <QHash>
@@ -205,6 +206,13 @@ public:
      *  Invalid (the default) = the neutral body every person had before. */
     QColor costumeColor() const { return m_costume; }
     void   setCostumeColor(const QColor &c) { m_costume = c; }
+
+    /** The mics this one is heard on, by live input name (LiveInputs): the
+     *  Voices effect lights them while one of them is up. A person can have
+     *  two; a hand-held can be two people's. At most mostMics(). Main thread. */
+    QStringList mics() const { return m_mics; }
+    void setMics(const QStringList &names);
+    static constexpr int mostMics() { return 8; }
 
     /** Where on a person light is aimed, as a share of their height: the
      *  chest. */
@@ -431,6 +439,7 @@ private:
     float     m_aimHeightOverride = -1.0f;   ///< < 0 = use the kind's default
     float     m_personHeight = -1.0f;        ///< Person: how tall; < 0 = not given
     QColor    m_costume;                     ///< Person: costume; invalid = neutral
+    QStringList m_mics;                      ///< live inputs it is heard on
     int       m_performerCount = 0;          ///< Line: people on it; 0 = none
     float     m_heightSpread = 0.0f;         ///< performer line: +/- metres
     quint32   m_seed = 0;                    ///< performer line: heights

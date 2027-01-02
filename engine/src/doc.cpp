@@ -85,6 +85,7 @@
 #include "showoperate.h"
 #include "hitbuttons.h"
 #include "crewcalls.h"
+#include "liveinputs.h"
 #include "readycheck.h"
 #include "stagemachines.h"
 #include "teachingsettings.h"
@@ -198,6 +199,7 @@ Doc::Doc(QObject* parent, int universes)
     // Open in Operate, and the PIN to leave it (unset unless the show says).
     m_operate = new ShowOperate(this);
     m_crewCalls = new CrewCalls(this);
+    m_liveInputs = new LiveInputs(this);
     m_stageMachines = new StageMachines(this);
     m_teaching = new TeachingSettings(this);
     m_showReview = new ShowReview(this);
@@ -441,6 +443,8 @@ void Doc::clearContents()
         m_hitButtons->reset();
     if (m_crewCalls != nullptr)
         m_crewCalls->reset();
+    if (m_liveInputs != nullptr)
+        m_liveInputs->reset();
     if (m_readyCheck != nullptr)
         m_readyCheck->stop();
     if (m_teaching != nullptr)
@@ -3261,6 +3265,10 @@ bool Doc::loadXML(QXmlStreamReader &doc, bool loadIO)
         {
             m_crewCalls->loadXML(doc);
         }
+        else if (doc.name() == KXMLQLCLiveInputs)
+        {
+            m_liveInputs->loadXML(doc);
+        }
         else if (doc.name() == KXMLQLCMoveInBlack)
         {
             if (m_programmer != NULL)
@@ -3487,6 +3495,7 @@ bool Doc::saveXML(QXmlStreamWriter *doc, bool forStockQlc)
     m_operate->saveXML(doc);
     m_hitButtons->saveXML(doc);
     m_crewCalls->saveXML(doc);
+    m_liveInputs->saveXML(doc);
     m_outputRuleKeeper->saveXML(doc);
     m_showReview->saveXML(doc);
     m_showControl->saveXML(doc);

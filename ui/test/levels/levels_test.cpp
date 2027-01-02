@@ -1313,7 +1313,7 @@ void Levels_Test::operateAtStudentGreysNothingForGood()
         settle();
         QVERIFY(m_app->requestLevel(ShowLevel::Standard));
         settle();
-        for (const char *name : { "scOscEnabled", "scMscEnabled" })
+        for (const char *name : { "scOscEnabled", "scMscEnabled", "liveInputsOn" })
             QVERIFY2(sc->findChild<QWidget *>(QLatin1String(name))->isEnabled(), name);
     }
 }
@@ -1361,7 +1361,7 @@ void Levels_Test::theL3RowsGreyAndSayTheirLevel()
     QVERIFY(!io->m_ioTabs->isTabVisible(io->m_ioTabs->indexOf(uniPage)));
     // Show control and web access: read, greyed.
     for (const QString &key : { QStringLiteral("osc"), QStringLiteral("msc"), QStringLiteral("out"),
-                                QStringLiteral("mtc"), QStringLiteral("web") })
+                                QStringLiteral("live"), QStringLiteral("mtc"), QStringLiteral("web") })
     {
         QWidget *g = sc->m_groups.value(key);
         QVERIFY2(g != nullptr && !g->isEnabled(), qPrintable(key));
@@ -1479,6 +1479,14 @@ void Levels_Test::theL3RowsGreyAndSayTheirLevel()
     QVERIFY(ct->m_tree->editTriggers() != QAbstractItemView::NoEditTriggers);
     for (const QString &key : { QStringLiteral("osc"), QStringLiteral("web") })
         QVERIFY2(sc->m_groups.value(key)->isEnabled(), qPrintable(key));
+    // And in the app each has the listener it switches on.
+    for (const char *name : { "scOscEnabled", "scMscEnabled", "liveInputsOn" })
+        QVERIFY2(sc->findChild<QWidget *>(QLatin1String(name))->isEnabled(), name);
+    // Its pages' buttons go somewhere: Set Up… on a phone or a patch comes back to Connections.
+    m_app->m_tab->setCurrentIndex(m_app->m_tab->indexOf(vc));
+    QVERIFY(m_app->m_tab->currentWidget() != io);
+    emit io->connectionsRequested();
+    QCOMPARE(m_app->m_tab->currentWidget(), static_cast<QWidget *>(io));
     QVERIFY(vc->m_toolsSettingsAction->isEnabled());
     QVERIFY(!vc->m_addButtonAction->toolTip().contains(std));
     QVERIFY(fm->m_newGroupAction->isEnabled());

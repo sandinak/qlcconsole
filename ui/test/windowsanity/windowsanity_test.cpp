@@ -110,6 +110,7 @@
 #include "fixturemanager.h"
 #include "fixturegroup.h"
 #include "tipsdialog.h"
+#include "liveinputspanel.h"
 #include "gelpicker.h"
 
 #include "windowsanity_test.h"
@@ -375,6 +376,12 @@ QList<Row> windows()
                 GelPicker *d = new GelPicker(a, QStringLiteral("L201"));
                 d->setAttribute(Qt::WA_DeleteOnClose);
                 d->show();
+            })
+         // Connections ▸ Show control & sync ▸ Live inputs ▸ New…
+         << row("LiveInputDialog", QStringLiteral("New Live Input"), [](App *a) {
+                LiveInputsPanel *page = a->findChild<LiveInputsPanel *>();
+                QVERIFY(page != nullptr);
+                page->findChild<QPushButton *>(QStringLiteral("liveInputsNew"))->click();
             })
          << row("UnsavedChangesDialog", QStringLiteral("Unsaved changes"),
                 [](App *a) { a->slotShowUnsavedChanges(); })

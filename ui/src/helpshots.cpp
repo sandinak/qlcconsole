@@ -94,6 +94,9 @@
 #include "monitorproperties.h"
 #include "effectscriptrunner.h"
 #include "effectscriptcache.h"
+#include "connectionstree.h"
+#include "liveinputspanel.h"
+#include "liveinputs.h"
 #include "stagebeams.h"
 #include "righeads.h"
 #include "stagetarget.h"
@@ -1334,6 +1337,63 @@ QList<HelpShots::Shot> HelpShots::shots()
         return f;
     }, nullptr };
 
+    /* Connections ▸ Live inputs, as with a mixer's app sending: the rows and
+       levels are made up here, and taken out again. */
+    list << Shot{ QStringLiteral("connections-live-inputs"), [=]() {
+        window();
+        Frame f;
+        ConnectionsTree *tree = app->findChild<ConnectionsTree *>();
+        LiveInputsPanel *panel = app->findChild<LiveInputsPanel *>();
+        if (tree == NULL || panel == NULL)
+            return f;
+        showTab(tree);
+        const QStringList names{ tr("Elphaba"), tr("Glinda"), tr("Fiyero"), tr("Nessa"), tr("Hand-held 1"), tr("Piano") };
+        const double level[] = { 0.82, 0.64, 0.12, 0.0, 0.55, 0.3 };
+        auto say = [=]() {
+            for (int i = 0; i < names.size(); ++i)
+                doc->liveInputs()->hear(QStringLiteral("/studiolive/line/%1").arg(i + 1), level[i], names.at(i),
+                                        QStringLiteral("127.0.0.1"));
+        };
+        for (int i = 0; i < 4; ++i)
+        {
+            StageTarget *who = doc->monitorProperties()->addStageTarget();
+            who->setKind(StageTarget::Kind::Person);
+            who->setName(names.at(i));
+            LiveInputs::Input in;
+            in.name = names.at(i);
+            in.address = QStringLiteral("/studiolive/line/%1").arg(i + 1);
+            doc->liveInputs()->add(in);
+            doc->liveInputs()->setTargetsOf(in.name, { who->id() });
+        }
+        tree->selectShowControlRow(QStringLiteral("live"));
+        QCheckBox *on = panel->findChild<QCheckBox *>(QStringLiteral("liveInputsOn"));
+        if (on != NULL && !on->isChecked())
+            on->click();
+        QElapsedTimer heard;
+        for (heard.start(); heard.elapsed() < 1500; )
+        {
+            say();
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+        }
+        panel->select(names.first());
+        settle();
+        f.grab = named(app, "scLiveGroup");
+        f.callouts << mark(named(panel, "liveInputsOn"), 1) << mark(named(panel, "liveInputsAddAll"), 2)
+                   << mark(named(panel, "liveInputsWhose"), 3);
+        return f;
+    }, [=]() {
+        if (QCheckBox *on = qobject_cast<QCheckBox *>(named(app, "liveInputsOn")); on != NULL && on->isChecked())
+            on->click();
+        QList<quint32> cast;
+        for (const LiveInputs::Input &in : doc->liveInputs()->inputs())
+            cast << doc->liveInputs()->targetsOf(in.name);
+        while (!doc->liveInputs()->isEmpty())
+            doc->liveInputs()->remove(0);
+        for (quint32 id : std::as_const(cast))
+            doc->monitorProperties()->removeStageTarget(id);
+        doc->resetModified();
+    } };
+
     // The Lighting Studio from above, and from the front.
     list << Shot{ QStringLiteral("lighting-studio-top-view"), [=]() {
         window();
@@ -1814,6 +1874,93 @@ QList<HelpShots::Shot> HelpShots::shots()
             mon->m_overviewDlg->close();
         if (mon != NULL)
             mon->m_props->removeStageTarget(*catchMark);
+        doc->resetModified();
+    } };
+
+    /* Voices: four people across the stage, two of them singing
+       (the levels are made up here; nothing listens). Taken out again after. */
+    auto voicesShow = std::make_shared<QPair<QList<quint32>, QList<quint32>>>();    // functions, palettes
+    auto voicesCast = std::make_shared<QList<quint32>>();
+    list << Shot{ QStringLiteral("effects-voices"), [=]() {
+        window();
+        Frame f;
+        Monitor *mon = studio(MonitorGraphicsView::PovTop);
+        QList<quint32> lights;
+        for (const Fixture *fx : doc->fixtures())
+            lights << fx->id();
+        if (mon == NULL || lights.isEmpty())
+            return f;
+        const QStringList names{ tr("Elphaba"), tr("Glinda"), tr("Fiyero"), tr("Nessa") };
+        for (int i = 0; i < names.size(); ++i)
+        {
+            StageTarget *who = mon->m_props->addStageTarget();
+            who->setKind(StageTarget::Kind::Person);
+            who->setName(names.at(i));
+            who->setPosition(QVector3D(2.8f + 2.4f * i, 8, 0));    // under every other par
+            *voicesCast << who->id();
+            LiveInputs::Input in;
+            in.name = names.at(i);
+            in.address = QStringLiteral("/studiolive/line/%1").arg(i + 1);
+            doc->liveInputs()->add(in);
+            doc->liveInputs()->setTargetsOf(in.name, { who->id() });
+        }
+        auto look = [&](QLCPalette::PaletteType type, const QVariant &value) {
+            QLCPalette *p = new QLCPalette(type, doc);
+            p->setName(QStringLiteral("HelpShot %1").arg(voicesShow->second.size()));
+            if (type == QLCPalette::Effect)
+                p->setScriptPath(doc->effectScriptRunner()->cache()->scriptPath(value.toString()));
+            else
+                p->setValue(value);
+            doc->addPalette(p);
+            voicesShow->second << p->id();
+            return p->id();
+        };
+        Scene *s = new Scene(doc);
+        s->setName(QStringLiteral("Voices"));
+        for (quint32 id : lights)
+            s->addFixture(id);
+        s->addPalette(look(QLCPalette::Dimmer, 255));
+        s->addPalette(look(QLCPalette::Color, QStringLiteral("#ffd9a0")));
+        s->addPalette(look(QLCPalette::Effect, QStringLiteral("Voices")));
+        doc->addFunction(s);
+        voicesShow->first << s->id();
+        s->start(doc->masterTimer(), FunctionParent::master());
+        mon->showStageOverview();
+        const double level[] = { 0.85, 0.05, 0.8, 0.0 };
+        QElapsedTimer sung;                 // the heads turn to them at their own speed
+        for (sung.start(); sung.elapsed() < 4000; )
+        {
+            for (int i = 0; i < names.size(); ++i)
+                doc->liveInputs()->hear(QStringLiteral("/studiolive/line/%1").arg(i + 1), level[i], names.at(i),
+                                        QStringLiteral("127.0.0.1"));
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+        }
+        if (mon->m_overviewDlg == NULL)
+            return f;
+        if (QCheckBox *gpu = mon->m_overviewDlg->findChild<QCheckBox *>(QStringLiteral("rigGpu")))
+            gpu->setChecked(false);
+        mon->m_overviewDlg->setFloating(true);
+        mon->m_overviewDlg->resize(1100, 760);
+        settle();
+        f.grab = mon->m_overviewDlg;
+        return f;
+    }, [=]() {
+        for (quint32 id : std::as_const(voicesShow->first))
+            if (Function *fn = doc->function(id))
+            {
+                fn->stopAndWait();
+                doc->deleteFunction(id);
+            }
+        for (quint32 id : std::as_const(voicesShow->second))
+            doc->deletePalette(id);
+        while (!doc->liveInputs()->isEmpty())
+            doc->liveInputs()->remove(0);
+        Monitor *mon = Monitor::instance();
+        if (mon != NULL && mon->m_overviewDlg != NULL)
+            mon->m_overviewDlg->close();
+        if (mon != NULL)
+            for (quint32 id : std::as_const(*voicesCast))
+                mon->m_props->removeStageTarget(id);
         doc->resetModified();
     } };
 

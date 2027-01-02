@@ -308,15 +308,17 @@ void ShowControlUi_Test::thePageShowsTheCurrentSettings()
 
     // One line per link for Connections ▸ Devices; both off here.
     const QList<QStringList> rows = page.summary();
-    QCOMPARE(rows.count(), 5);      // the Control Map is Control ▸ Control Surfaces…'s
+    QCOMPARE(rows.count(), 6);      // the Control Map is Control ▸ Control Surfaces…'s
     QCOMPARE(rows.at(0).at(0), QString("surfaces"));
     QCOMPARE(rows.at(1).at(0), QString("osc"));
     QCOMPARE(rows.at(1).at(2), QString("Off"));
     QCOMPARE(rows.at(2).at(1), QString("MIDI Show Control in"));
     QCOMPARE(rows.at(2).at(2), QString("Off"));
-    QCOMPARE(rows.at(3).at(0), QString("mtc"));
-    QCOMPARE(rows.at(4).at(0), QString("web"));
-    QCOMPARE(rows.at(4).at(2), QString("Off"));
+    QCOMPARE(rows.at(3).at(0), QString("live"));
+    QCOMPARE(rows.at(3).at(2), QString("Off"));
+    QCOMPARE(rows.at(4).at(0), QString("mtc"));
+    QCOMPARE(rows.at(5).at(0), QString("web"));
+    QCOMPARE(rows.at(5).at(2), QString("Off"));
     QVERIFY(page.findChild<QWidget *>("scQLabOutGroup") != nullptr);       // QLab out, in the show
 
     // With no listener yet (the page is built before it), nothing to edit.
@@ -714,18 +716,20 @@ void ShowControlUi_Test::theRowsInConnectionsDevices()
     connect(&tree, &ConnectionsTree::showControlRowSelected, &page, &ShowControlSyncPage::showSection);
     tree.refresh();
 
-    QTreeWidget *view = tree.findChild<QTreeWidget *>();
+    QTreeWidget *view = tree.findChild<QTreeWidget *>("connectionsTree");
     QVERIFY(view != nullptr);
     QList<QTreeWidgetItem *> found = view->findItems("Show control & sync", Qt::MatchExactly, 0);
     QCOMPARE(found.count(), 1);
     QTreeWidgetItem *branch = found.first();
-    QCOMPARE(branch->childCount(), 5);      // the Control Map is Control > Control Surfaces's
+    QCOMPARE(branch->childCount(), 6);      // the Control Map is Control > Control Surfaces's
     QCOMPARE(branch->child(0)->text(0), QString("Control surfaces"));
     QCOMPARE(branch->child(1)->text(0), QString("OSC in"));
     QCOMPARE(branch->child(1)->text(1), QString("Off"));
-    QCOMPARE(branch->child(3)->text(0), QString("MIDI timecode"));
-    QCOMPARE(branch->child(4)->text(0), QString("Web access"));
-    QCOMPARE(branch->child(4)->text(1), QString("Off"));
+    QCOMPARE(branch->child(3)->text(0), QString("Live inputs"));
+    QCOMPARE(branch->child(3)->text(1), QString("Off"));
+    QCOMPARE(branch->child(4)->text(0), QString("MIDI timecode"));
+    QCOMPARE(branch->child(5)->text(0), QString("Web access"));
+    QCOMPARE(branch->child(5)->text(1), QString("Off"));
 
     // Pick MSC: only its box on the right.
     tree.selectShowControlRow("msc");
@@ -743,7 +747,7 @@ void ShowControlUi_Test::theRowsInConnectionsDevices()
 
     // Web access running: its row says where.
     m_doc->webAccess()->setStatus(ShowWebAccess::Running, QStringLiteral("http://127.0.0.1:9999/"));
-    QTRY_COMPARE(branch->child(4)->text(1), QString("Port 9999 · this computer only"));
+    QTRY_COMPARE(branch->child(5)->text(1), QString("Port 9999 · this computer only"));
     m_doc->webAccess()->setStatus(ShowWebAccess::Off, QString());
 }
 
@@ -778,10 +782,10 @@ void ShowControlUi_Test::theWebAccessBoxSaysHowItStands()
     web->setStatus(ShowWebAccess::Failed, QString(), QStringLiteral("Port 8200 is in use by another program."));
     QCOMPARE(status->property("webState").toInt(), int(ShowWebAccess::Failed));
     QVERIFY(status->text().contains("in use"));
-    QCOMPARE(page.summary().value(4).value(2), QString("Port 8200 · could not start"));
+    QCOMPARE(page.summary().value(5).value(2), QString("Port 8200 · could not start"));
     web->setStatus(ShowWebAccess::Running, QStringLiteral("http://<this computer's address>:8200/"));
     QCOMPARE(status->text(), QString("Running on port 8200, reachable from the network."));
-    QCOMPARE(page.summary().value(4).value(2), QString("Port 8200 · network"));
+    QCOMPARE(page.summary().value(5).value(2), QString("Port 8200 · network"));
     // Phones on and All networks picked by hand: said in the status, not hidden (Q437 review).
     {
         OutputRuleKeeper *k = m_doc->outputRuleKeeper();
@@ -806,7 +810,7 @@ void ShowControlUi_Test::theWebAccessBoxSaysHowItStands()
     web->setStatus(ShowWebAccess::CommandLine, QStringLiteral("http://127.0.0.1:8300/"), QStringLiteral("(-w)"));
     QCOMPARE(status->text(), QString("Running on port 8300, this computer only. (-w)"));
     QVERIFY2(where->text().contains("http://127.0.0.1:8300/"), qPrintable(where->text()));
-    QCOMPARE(page.summary().value(4).value(2), QString("Port 8300 · this computer only · from -w"));
+    QCOMPARE(page.summary().value(5).value(2), QString("Port 8300 · this computer only · from -w"));
 
     // Another show opened: the box follows it.
     m_doc->clearContents();

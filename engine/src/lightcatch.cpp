@@ -82,18 +82,18 @@ float LightCatch::share(float distance, float width, float pool)
     return in * in * (3.0f - 2.0f * in);    // eased in and out, no corner to see
 }
 
-void LightCatch::place(StageBeams &stage)
+bool LightCatch::place(StageBeams &stage)
 {
     const BeamOcclusion::Model &sight = stage.sight();
     if (m_placed && sight.signature() == m_sight)
-        return;
+        return false;
     m_placed = true;
     m_sight = sight.signature();
     m_lights.clear();
     m_places.clear();
     MonitorProperties *mp = m_doc->monitorProperties();
     if (mp == nullptr)
-        return;
+        return true;
 
     // A light's heads together, whatever order they are asked in.
     QHash<quint32, QVector<int>> of;
@@ -188,6 +188,7 @@ void LightCatch::place(StageBeams &stage)
         }
         m_lights << l;
     }
+    return true;
 }
 
 void LightCatch::clear()
@@ -350,32 +351,62 @@ const QVector<LightCatch::Caught> &LightCatch::person(StageBeams &stage, bool th
     if (!there || mp == nullptr)
         return m_caught;
     const float wide = float(qBound(0.05, reach, 10.0));
-    const float floor = mp->platformHeightAt(at.x(), at.y());
-    const QVector3D foot(at.x(), at.y(), floor);
+    const QVector3D foot(at.x(), at.y(), mp->platformHeightAt(at.x(), at.y()));
     for (const Light &l : std::as_const(m_lights))
         for (int k = l.first; k < l.first + l.count; ++k)
         {
             const Place &p = m_places.at(k);
-            float best = 0.0f;
-            // As the follow spot's floor lights: over the floor, whatever the height.
-            if (l.stands)
-                best = float(FloorFollow::level(std::hypot(double(p.at.x() - at.x()), double(p.at.y() - at.y())),
-                                                FloorFollow::kDefaultRadiusM * double(wide)));
-            if (l.throws)
-                // Any part of them: their feet, their middle, their face.
-                for (float high : { 0.2f, 0.9f, 1.5f })
-                {
-                    const QVector3D body = foot + QVector3D(0.0f, 0.0f, high);
-                    const float t = QVector3D::dotProduct(body - p.at, l.dir);
-                    if (t <= 0.0f || t > l.length + kBody)
-                        continue;   // behind it, or past what its light lands on
-                    const float d = (body - (p.at + l.dir * t)).length();
-                    best = qMax(best, share(d, kBody, poolAt(t, l.tanHalf) * wide));
-                }
-            if (best <= 0.0f)
+            const float in = personShare(l, p, foot, wide);
+            if (in <= 0.0f)
                 continue;
-            m_caught[p.answer].level = best;
+            m_caught[p.answer].level = in;
             m_some = true;
         }
     return m_caught;
+}
+
+float LightCatch::personShare(const Light &l, const Place &p, const QVector3D &foot, float wide)
+{
+    float best = 0.0f;
+    // As the follow spot's floor lights: over the floor, whatever the height.
+    if (l.stands)
+        best = float(FloorFollow::level(std::hypot(double(p.at.x() - foot.x()), double(p.at.y() - foot.y())),
+                                        FloorFollow::kDefaultRadiusM * double(wide)));
+    if (l.throws)
+        // Any part of them: their feet, their middle, their face.
+        for (float high : { 0.2f, 0.9f, 1.5f })
+        {
+            const QVector3D body = foot + QVector3D(0.0f, 0.0f, high);
+            const float t = QVector3D::dotProduct(body - p.at, l.dir);
+            if (t <= 0.0f || t > l.length + kBody)
+                continue;   // behind it, or past what its light lands on
+            const float d = (body - (p.at + l.dir * t)).length();
+            best = qMax(best, share(d, kBody, poolAt(t, l.tanHalf) * wide));
+        }
+    return best;
+}
+
+const QVector<float> &LightCatch::people(StageBeams &stage, const QVector<QVector3D> &at, double reach)
+{
+    const qsizetype n = at.size();
+    if (!place(stage) && at == m_peopleAt && reach == m_peopleReach && m_people.size() == n * m_cells.size())
+        return m_people;
+    m_peopleAt = at;
+    m_peopleReach = reach;
+    m_people = QVector<float>(n * m_cells.size(), 0.0f);
+    const MonitorProperties *mp = m_doc->monitorProperties();
+    if (mp == nullptr)
+        return m_people;
+    const float wide = float(qBound(0.05, reach, 10.0));
+    for (qsizetype i = 0; i < n; ++i)
+    {
+        const QVector3D foot(at.at(i).x(), at.at(i).y(), mp->platformHeightAt(at.at(i).x(), at.at(i).y()));
+        for (const Light &l : std::as_const(m_lights))
+            for (int k = l.first; k < l.first + l.count; ++k)
+            {
+                const Place &p = m_places.at(k);
+                m_people[p.answer * n + i] = personShare(l, p, foot, wide);
+            }
+    }
+    return m_people;
 }

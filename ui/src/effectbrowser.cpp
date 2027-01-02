@@ -28,6 +28,7 @@
 #include <QTimer>
 #include <QtMath>
 #include <cmath>
+#include <limits>
 
 #include "apputil.h"
 #include "naturalcompare.h"
@@ -1084,6 +1085,27 @@ EffectBrowser::Preview EffectBrowser::previewWith(Run *run, double t, bool steer
         run->tickedAt = t;
     }
 
+    if (run->script.wantsVoices())
+    {
+        // Two people sing in turn, one on each side, and then together: how
+        // far each light has them in it, and nowhere to point (Voices).
+        QVector<float> voices(kLights * 4, std::numeric_limits<float>::quiet_NaN());
+        const auto sings = [t](double from, double to) {
+            const double at = std::fmod(t, 6.0);
+            return qBound(0.0, qMin((at - from) / 0.15, (to - at) / 0.6 + 1.0), 1.0);
+        };
+        const double left = qMax(sings(0.0, 1.6), sings(4.0, 5.2)), right = sings(2.0, 5.2);
+        for (int i = 0; i < kLights; ++i)
+        {
+            const double l = left * qBound(0.0, 1.7 - std::fabs(i - 3.5) / 2.0, 1.0);
+            const double r = right * qBound(0.0, 1.7 - std::fabs(i - 11.5) / 2.0, 1.0);
+            voices[i * 4] = float(0.1 + 0.9 * qMax(l, r));
+        }
+        inputs.setProperty(QStringLiteral("_voices"),
+                           eng->toScriptValue(QByteArray(reinterpret_cast<const char *>(voices.constData()),
+                                                         voices.size() * qsizetype(sizeof(float)))));
+    }
+
     auto colourJS = [eng](const QColor &c) {
         QJSValue o = eng->newObject();
         o.setProperty(QStringLiteral("r"), c.red());
@@ -1225,7 +1247,7 @@ EffectBrowser::Preview EffectBrowser::previewWith(Run *run, double t, bool steer
             const double open = qBound(0.0, num(o.property(QStringLiteral("shutterOpen"))), 1.0);
             out[i] = QColor(qRound(255 * open), qRound(250 * open), qRound(235 * open));
         }
-        else if (run->script.wantsCaught())
+        else if (run->script.sharesLevel())
             // Nothing said: the light as its layer has it, not a dark one.
             out[i] = run->script.fixtureTypes().contains(QStringLiteral("color"))
                      ? m_previewColours.value(0, QColor(Qt::red)) : QColor(255, 235, 200);

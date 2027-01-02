@@ -2825,7 +2825,7 @@ QTEST_MAIN(ControlMapUi_Test)
 void ControlMapUi_Test::theSurfacesHubListsEveryPlace()
 {
     InputOutputManager mgr(nullptr, m_doc);
-    QTreeWidget *view = mgr.findChild<ConnectionsTree *>()->findChild<QTreeWidget *>();
+    QTreeWidget *view = mgr.findChild<ConnectionsTree *>()->findChild<QTreeWidget *>("connectionsTree");
     QVERIFY(view != nullptr);
     const QList<QTreeWidgetItem *> found = view->findItems("Show control & sync", Qt::MatchExactly, 0);
     QCOMPARE(found.count(), 1);
@@ -2867,7 +2867,7 @@ void ControlMapUi_Test::eachSetUpLandsOnItsPlace()
     mgr.show();
     QVERIFY(QTest::qWaitForWindowExposed(&mgr));
     ShowControlSyncPage *page = mgr.findChild<ShowControlSyncPage *>();
-    QTreeWidget *view = mgr.findChild<ConnectionsTree *>()->findChild<QTreeWidget *>();
+    QTreeWidget *view = mgr.findChild<ConnectionsTree *>()->findChild<QTreeWidget *>("connectionsTree");
     ControlSurfacesPanel *hub = page->surfaces();
     auto picked = [&]() {
         return view->currentItem() != nullptr ? view->currentItem()->text(0) : QString();

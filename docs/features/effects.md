@@ -543,6 +543,7 @@ the layer's level like any other.
 | **Ring** | A ring of light runs out across the lights from a person, or in to them (see [Ring](#ring)). **Stomp** and **Heartbeat** are Ring ready set |
 | **Sparkle** | Random fixtures flash and fade like stars |
 | **Spotlight Chase** | A hot spot chases across the rig, with a dimmer trail |
+| **Voices** | Whoever is singing is lit: lights come up on, and go to, the people whose mics are up (see [Voices](#voices)) |
 | **Wave** | A travelling sine wave across the fixtures |
 | **Strobe** | Flashes any light: by its own strobe where it has one, by level where it has none |
 
@@ -667,6 +668,67 @@ What counts:
 
 The Grand Master, Blackout, the layer's fader and STOP ALL work as they do
 on any effect.
+
+### Voices
+
+**Voices** lights whoever is singing. It goes by how loud each microphone
+is, as the mixer's app sends it: when Elphaba sings, the lights over her come
+up and a pair of moving lights goes to her; when she stops, they go out
+again, and a duet gets both of them.
+
+![Four people on the stage, two of them singing. Two moving lights are on each singer and the pars they stand under are up, and the rest of the rig is at a glow](../images/effects-voices.png)
+
+1. Get the levels in, and say whose mic is whose:
+   [Live inputs](show-control.md#live-inputs-levels-from-the-mixer).
+2. Put the lights on one layer with a Colour and a Dimmer: moving lights,
+   pars, step bars, uplights, as many as you like.
+3. Add **Voices** to it. The layer page's **Singers** row says who has a mic.
+
+There is no mixer in the room? In **Connections ▸ Show control & sync ▸ Live
+inputs**, pick a row and hold **Hold to Try**: the lights do what they will
+when that person sings.
+
+| Setting | Does |
+|---|---|
+| **Sings Above** | How loud a mic is before it counts, on the mixer's meter: 100% is the top, 0% is 60 dB under it (45%) |
+| **Hold** | How long a singer may pause and still be lit. A breath is not the end of the phrase (1 s) |
+| **Level When Not Singing** | What a light keeps while nobody it is on sings, of the layer's level (10%) |
+| **All Singing** | When the whole layer comes up instead of singer by singer. **Most of Them** is two thirds of the mics, and three at least. Or **Everyone**, or **Never** |
+| **Lights for Each Singer** | How many of the moving lights go to one singer (2), or **All of Them**, shared out among whoever sings |
+
+Under **More Effect Settings**:
+
+| Setting | Does |
+|---|---|
+| **Fade Up**, **Fade Down** | How long a light takes to come up as somebody starts (0.15 s), and to go out once they have stopped (0.8 s) |
+| **Swells With the Voice** | How much of the light follows how loud they sing. 0% is singing or not (30%) |
+| **Ignore Spill Below** | Two people close together are in each other's mics. A mic this far under the loudest one doesn't count (15 dB) |
+| **Reach** | How near a light that can't point has to be: 100% is its own pool, more reaches further out |
+
+**For one person only**: give the layer an Aim at them, or pick them on the
+**Only for** row. Then nobody else's mic counts, and the moving lights wait
+on them.
+
+What to know:
+
+- **Nobody is left in the dark when the mixer goes.** If no mic is heard at
+  all (the mixer's app closed, the Wi-Fi gone), the layer plays as it would
+  without the effect: every light at the layer's level, the moving ones at
+  the layer's own aim. The footer says so. The same holds until somebody has
+  a mic.
+- **It is never brighter than the layer.** Its Dimmer is how bright a singer
+  gets, and it fades with its cue.
+- **Moving lights travel dark.** One goes to a singer closed, opens when it
+  is there, and stays with them until they have stopped, walking along if
+  their target moves (a blocking, a [follow
+  spot](stage-targets.md#moving-a-follow-spot)). A new singer gets the free
+  lights first. One that can't reach somebody, or has a wall or a drape in
+  the way, isn't sent to them.
+- **It goes by the [plot](lighting-studio.md).** A light that isn't on it
+  lights nobody, and **Runs on** says which. A mic says who sings, not where
+  they are: they are where the plot has them.
+- **It runs on lights only.** Lasers, flames, hazers, curtains and relays
+  never follow a mic.
 
 ### Fire Spread
 

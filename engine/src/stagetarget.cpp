@@ -14,6 +14,7 @@
 #include <QXmlStreamWriter>
 
 #include "stagetarget.h"
+#include "liveinputs.h"
 #include "blocking.h"
 #include "linecurve.h"
 #include "qlcfile.h"
@@ -49,6 +50,7 @@
 #define KXMLStageTargetHold      QStringLiteral("Hold")
 #define KXMLStageTargetHeldBy    QStringLiteral("HeldBy")
 #define KXMLStageTargetLitBy     QStringLiteral("LitBy")
+#define KXMLStageTargetMic       QStringLiteral("Mic")
 
 StageTarget::StageTarget(quint32 id, QObject *parent)
     : QObject(parent)
@@ -108,6 +110,7 @@ bool StageTarget::loadXML(QXmlStreamReader &root)
        predates lines skips them (and reads Kind="line" as a plain mark), so
        it sees a point at the line's centre. */
     QVector<QVector3D> pts;
+    QStringList mics;
     m_blocked.clear();
     while (root.readNextStartElement())
     {
@@ -117,6 +120,12 @@ bool StageTarget::loadXML(QXmlStreamReader &root)
             pts << QVector3D(float(QLCFile::number(pa.value(KXMLStageTargetX))),
                              float(QLCFile::number(pa.value(KXMLStageTargetY))),
                              float(QLCFile::number(pa.value(KXMLStageTargetZ))));
+        }
+        else if (root.name() == KXMLStageTargetMic)
+        {
+            // An older build skips it.
+            if (mics.size() < mostMics())
+                mics << root.attributes().value(KXMLStageTargetName).toString().left(LiveInputs::longestName());
         }
         else if (root.name() == KXMLStageTargetBlocked)
         {
@@ -177,7 +186,17 @@ bool StageTarget::loadXML(QXmlStreamReader &root)
     }
     if (m_kind == Kind::Line)
         m_linePoints = pts.size() >= 2 ? pts : defaultLinePoints();
+    setMics(mics);
     return true;
+}
+
+void StageTarget::setMics(const QStringList &names)
+{
+    m_mics.clear();
+    for (const QString &name : names)
+        if (!name.trimmed().isEmpty() && !m_mics.contains(name, Qt::CaseInsensitive)
+            && m_mics.size() < mostMics())
+            m_mics << name;
 }
 
 QString StageTarget::kindToString(Kind k)
@@ -364,6 +383,12 @@ bool StageTarget::saveXML(QXmlStreamWriter *doc) const
             doc->writeAttribute(KXMLStageTargetZ, QString::number(double(p.z()), 'f', 3));
             doc->writeEndElement();
         }
+    }
+    for (const QString &mic : m_mics)
+    {
+        doc->writeStartElement(KXMLStageTargetMic);
+        doc->writeAttribute(KXMLStageTargetName, mic);
+        doc->writeEndElement();
     }
     /* Blocking overrides, by set id: in id order, so a save is stable. */
     QList<quint32> sets = blockedSets();
