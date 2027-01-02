@@ -1155,12 +1155,10 @@ QByteArray OutputRuleKeeper::blackoutRulesFor(quint32 universe, QByteArray *safe
         if (!off && !FixtureRest::freezesOnStop(fx))
             continue;
         /* Ignore Blackout stands for a hazer left running, but never for a
-           laser or a burst. */
+           laser or a burst -- and not in Blind, where no hazard stays on. */
         const bool ignores = (fx->outputRules() & Fixture::ExemptBlackout)
                              && FixtureRest::isLaser(fx) == false
                              && FixtureRest::behaviour(fx) == Fixture::HazardRunningBehaviour;
-        if (ignores)
-            continue;
         for (quint32 i = 0; i < fx->channels(); i++)
         {
             const quint32 abs = fx->universeAddress() + i;
@@ -1172,11 +1170,13 @@ QByteArray OutputRuleKeeper::blackoutRulesFor(quint32 universe, QByteArray *safe
                 // Its aim stays: a head must not swing as it goes dark.
                 if (FixtureRest::holdsPosition(fx->channel(i)))
                     continue;
-                rules[c] = char(Universe::BlackoutToSafe);
-                (*safe)[c] = char(safeValue(fx, i));
+                if (ignores && rules.at(c) == char(Universe::BlackoutToSafe))
+                    continue;
+                rules[c] = char(ignores ? Universe::BlindToSafe : Universe::BlackoutToSafe);
+                (*safe)[c] = char(ignores ? FixtureRest::hazardOffValue(fx, i) : safeValue(fx, i));
                 (*units)[c] = fx->id();
             }
-            else if (rules.at(c) != char(Universe::BlackoutToSafe))
+            else if (rules.at(c) == char(Universe::BlackoutAsLight))
             {
                 rules[c] = char(Universe::BlackoutLeaves);
             }

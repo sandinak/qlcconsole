@@ -162,6 +162,15 @@ struct CuePlace
     quint32 fromCue = kInvalid;
 };
 
+/** Blind still sends the channel's live value: Ignore Blackout, but never on
+ *  a laser or a hazard (Universe::blackoutFrame()) */
+bool exemptInBlind(Universe *uni, uchar mask, int address)
+{
+    const Universe::BlackoutRule rule = uni->blackoutRule(address);
+    return (mask & Universe::BlackoutExempt) && rule != Universe::BlackoutToSafe
+           && rule != Universe::BlindToSafe;
+}
+
 bool placeIn(const ShowTreeController *st, quint32 cueId, quint32 fid, const QString &key, CuePlace *out)
 {
     ShowTree::ResolvedCue rc;
@@ -1170,10 +1179,11 @@ WhyOn::Answer WhyOn::explainAt(Doc *doc, quint32 universe, int address, Wording 
         Line l;
         l.kind = Kind::Blind;
         l.verdict = Verdict::Blocks;
-        l.text = (snap.mask & Universe::BlackoutExempt)
+        const bool exempt = exemptInBlind(uni, snap.mask, a.address);
+        l.text = exempt
                  ? tr("Blind is on, but this light is exempt from Blackout and Blind (output rules)")
                  : tr("Blind is on: the rig doesn't get it (the screens still show it)");
-        if (!(snap.mask & Universe::BlackoutExempt))
+        if (!exempt)
             a.sent = false;
         a.lines << l;
     }
@@ -1299,7 +1309,7 @@ void WhyOn::addWhyNot(Doc *doc, Answer &a)
                                 .arg(a.universe + 1));
     if (uni->isNotOurs(a.address))
         add(Kind::NotOurs, tr("This channel isn't ours: the venue's console runs it"));
-    if (io->outputInhibited() && !exempt)
+    if (io->outputInhibited() && !exemptInBlind(uni, snap.mask, a.address))
         add(Kind::Blind, tr("Blind is on: the rig gets nothing (the screens still show it)"));
     if (doc->teachingSettings() != nullptr && doc->teachingSettings()->holdsOutput())
         add(Kind::Blind, tr("Teaching mode holds network output until the teacher lets it through")).hold = true;

@@ -725,9 +725,10 @@ public:
     {
         BlackoutAsLight = 0,    //!< as every channel: a dimmer to 0, the rest live
         BlackoutToSafe,         //!< a laser, a hazard: off, on any kind of channel
-        BlackoutLeaves          //!< a curtain, a drop, a relay: it stays put
+        BlackoutLeaves,         //!< a curtain, a drop, a relay: it stays put
+        BlindToSafe             //!< a hazer set to Ignore Blackout: left on by Blackout, off in Blind
     };
-    /** Every channel's BlackoutRule and, for BlackoutToSafe, the value it
+    /** Every channel's BlackoutRule and, for the two ToSafe ones, the value it
      *  goes to (UNIVERSE_SIZE bytes each; past the end: BlackoutAsLight).
      *  @p units names the fixture each belongs to: one is cut, and comes
      *  back, whole. Set by OutputRuleKeeper. Safe from any thread. */
