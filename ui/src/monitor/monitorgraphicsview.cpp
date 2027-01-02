@@ -60,6 +60,7 @@
 #include <QDialogButtonBox>
 #include <QFormLayout>
 #include "whyonpanel.h"
+#include "flightpath.h"
 #include "monitorproperties.h"
 #include <cmath>
 #include "monitorgraphicsview.h"
@@ -1153,6 +1154,13 @@ void MonitorGraphicsView::drawForeground(QPainter *painter, const QRectF &rect)
         painter->restore();
     }
     drawPickMarks(painter);
+    for (const FlightPath::Way &w : FlightPath::ways(m_doc, m_throwing))
+    {
+        QPolygonF line;
+        for (const QVector3D &at : w.points)
+            line << projectMm(double(at.x()) * 1000.0, double(at.y()) * 1000.0, double(at.z()) * 1000.0);
+        FlightPath::draw(*painter, line, double(w.size) * 1000.0 * (m_unitValue > 0.0 ? m_cellPixels / m_unitValue : 0.0));
+    }
     if (!m_hazardViz->hasHazards())
         return;
     const QList<quint32> hazards = m_hazardViz->hazards();
@@ -8944,6 +8952,14 @@ void MonitorGraphicsView::setTargetScope(bool all, const QSet<quint32> &ids)
     m_targetScopeAll = all;
     m_targetScope = ids;
     refreshTargetVisibility();
+}
+
+void MonitorGraphicsView::setThrowing(const QList<quint32> &scenes)
+{
+    if (scenes.isEmpty() && m_throwing.isEmpty())
+        return;
+    m_throwing = scenes;
+    viewport()->update();       // a setting of the one shown may have changed too
 }
 
 bool MonitorGraphicsView::targetOnStageNow(quint32 targetId) const

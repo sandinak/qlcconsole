@@ -41,7 +41,9 @@ private slots:
     void freeSpinRunsOnHeadsThatFreeRotate();
     void catchRunsOnLightsThatCannotPoint();
     void catchPreviewsABeamSweepingPast();
+    void throwRunsOnEveryLight();
     void ringPreviewsItsRingGoingOut();
+    void throwPreviewsTheBallGoingPast();
     void noTargetsListsEverything();
     /** A non-WLED look finds no WLED effect by name until "Show All Effects". */
     void searchHidesWhatDoesNotFit();

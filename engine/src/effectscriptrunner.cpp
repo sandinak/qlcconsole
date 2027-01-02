@@ -11,6 +11,7 @@
 #include "showtreecontroller.h"
 #include "effectinstance.h"
 #include "effectruns.h"
+#include "flight.h"
 #include "effectscript.h"
 
 #include "doc.h"
@@ -74,7 +75,7 @@ static bool effectFadeIn(EffectInstance *inst, const Scene *sc, quint32 paletteI
                          bool fromZero, const Doc *doc)
 {
     const Scene::PaletteFade set = sc->paletteFade(paletteId);
-    const int in = effectFade(sc, paletteId, true, doc);
+    int in = effectFade(sc, paletteId, true, doc);
     // Design's preview shows it at once (as Scene::processValue()).
     uint wait = sc->editOverride() && !sc->playWaits() ? 0 : set.delayMs;
     if (wait > 0 && sc->overrideTempoType() == Function::Beats)
@@ -83,6 +84,9 @@ static bool effectFadeIn(EffectInstance *inst, const Scene *sc, quint32 paletteI
         wait = timer != nullptr ? Function::beatsToTime(int(wait), timer->beatTimeDuration()) : 0;
     }
     inst->setDepthShape(set.shape >= 0 ? set.shape : sc->inheritedFadeShape());
+    // A throw is on the GO, not over the cue's fade (its own, set, stands).
+    if (inst->flies() && (sc->snap() || sc->paletteFadeIn(paletteId) == Scene::FadeFollow))
+        in = -1;
     if (in < 0 && wait == 0)
         return false;
     inst->fadeDepthIn(uint(qMax(0, in)), alreadyMs, fromZero, wait);
@@ -320,6 +324,9 @@ bool EffectScriptRunner::hasOneShot(quint32 fid) const
             if (p == nullptr || p->type() != QLCPalette::Effect)
                 continue;
             const QMap<QString, double> values = p->effectParamValues();
+            // A ball that stays where it lands goes on until its layer goes.
+            if (QLCPalette::effectOwnsLook(p) && Flight::stays(values))
+                continue;
             bool oneShot = false;       // the script's own say, when the look has none
             if (!values.contains(EffectRuns::runsKey()))
             {
@@ -491,7 +498,7 @@ void EffectScriptRunner::createInstancesForScene(quint32 sceneId, bool leftOnly)
                 // Back with its live controls: its Aim looks aim for them.
                 syncFollowSizesLive(existing);
                 // With a depth fade: back up from where it had got to.
-                if (existing->wantsBeams())
+                if (existing->catches())
                     existing->setBefore(m_stageBeams.before(scene->writtenFixtures(pid), ShowClock::nowMs()));
                 effectFadeIn(existing, scene, pid, 0, existing->wantsBeams(), m_doc);
                 emit effectStarted(pid);
@@ -559,7 +566,8 @@ void EffectScriptRunner::createInstancesForScene(quint32 sceneId, bool leftOnly)
         if (inst->wantsBeams())
         {
             m_stageBeams.watch(m_stageBeams.movers(), ShowClock::nowMs());
-            inst->setBefore(m_stageBeams.before(scene->writtenFixtures(pid), ShowClock::nowMs()));
+            if (inst->catches())
+                inst->setBefore(m_stageBeams.before(scene->writtenFixtures(pid), ShowClock::nowMs()));
         }
 
         // Its fade in: its depth comes up from 0 with its scene's start.
@@ -1010,7 +1018,7 @@ void EffectScriptRunner::destroyInstancesForScene(quint32 sceneId, bool release,
                a light up, the share is held till its level is out; where
                something does, it is eased back to that
                (EffectInstance::depthOfShare()). */
-            if (sc != nullptr && !persistent && !inst->isFadingOut() && inst->wantsBeams())
+            if (sc != nullptr && !persistent && !inst->isFadingOut() && inst->catches())
             {
                 fadeOutMs = qMax(fadeOutMs, startedFade(sc, false, m_doc));
                 if (fadeOutMs > 0)
@@ -1458,7 +1466,7 @@ void EffectScriptRunner::updateEffectParams(quint32 paletteId)
         inst->reloadParamsFromPalette(!refires);
         // An override held over a changed look: what it plays now.
         syncFollowSizesLive(inst);
-        if (refires && inst->endsByRuns())
+        if (refires && (inst->endsByRuns() || inst->flies()))
             m_doc->showTree()->effectEdited(paletteId);
     }
 }
@@ -1480,7 +1488,7 @@ bool EffectScriptRunner::onlyPreviewed(const EffectInstance *inst) const
 bool EffectScriptRunner::refireForEdit(quint32 paletteId)
 {
     EffectInstance *inst = instanceForPalette(paletteId);
-    if (inst == nullptr || inst->isFadingOut() || !inst->endsByRuns())
+    if (inst == nullptr || inst->isFadingOut() || !(inst->endsByRuns() || inst->flies()))
         return false;
     // Only what an editor plays: a run's own effect is not touched.
     if (!onlyPreviewed(inst))
@@ -1675,7 +1683,7 @@ void EffectScriptRunner::publishWrites()
                     if (!combined.at(i).multiply)
                         combined[i].scale = -1.0f;      // its value, not a share of the look's
             const float depth = inst->depth() * m_sizeMaster;
-            if (inst->wantsBeams())
+            if (inst->catches())
             {
                 for (int i = from; i < int(combined.size()); ++i)
                     combined[i].depth = m_sizeMaster * combined.at(i).mix

@@ -35,6 +35,10 @@ private slots:
     void hungUnderABarReachesTheStage();
     /** A short pan reaches behind by swinging round and tilting back. */
     void aShortPanReachesBehindByTiltingBack();
+    /** What a head follows across its pan seam (upstage, half a turn from the
+     *  pan zero): solve() jumps a whole turn there, solveNear() goes on, and
+     *  solveAlong() ends where solve() points at the last of it. */
+    void aHeadGoesOnPastItsSeam();
     /** reach() reads the rig: a spot on top of a tower, from the Doc. */
     void reachReadsTheRig();
     /** A scene's Aim look: which heads it points, at what, and which of them

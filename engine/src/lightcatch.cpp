@@ -26,6 +26,7 @@
 #include "fixturerest.h"
 #include "floorfollow.h"
 #include "areacover.h"
+#include "aimsolver.h"
 #include "righeads.h"
 #include "fixture.h"
 #include "doc.h"
@@ -51,6 +52,11 @@ QString LightCatch::reachKey()  { return QStringLiteral("reach"); }
 bool LightCatch::catches(const Fixture *fx)
 {
     return FloorFollow::cannotPoint(fx) && FixtureRest::takesStrobe(fx);
+}
+
+bool LightCatch::isLight(const Fixture *fx)
+{
+    return FixtureRest::takesStrobe(fx);
 }
 
 /** How wide a light's own pool is taken to be, @p along from it. */
@@ -91,6 +97,7 @@ void LightCatch::place(StageBeams &stage)
     m_sight = sight.signature();
     m_lights.clear();
     m_places.clear();
+    m_pointers.clear();
     MonitorProperties *mp = m_doc->monitorProperties();
     if (mp == nullptr)
         return;
@@ -108,8 +115,15 @@ void LightCatch::place(StageBeams &stage)
     for (quint32 fid : std::as_const(order))
     {
         const Fixture *fx = m_doc->fixture(fid);
-        if (!catches(fx) || !mp->containsFixture(fid))
+        if (!isLight(fx) || !mp->containsFixture(fid))
             continue;
+        if (!FloorFollow::cannotPoint(fx))
+        {
+            const QVector<int> arms = AimSolver::arms(fx);
+            for (int i : of.value(fid))
+                m_pointers << Pointer{ fid, int(arms.indexOf(m_cells.at(i).head)), i };
+            continue;
+        }
         const QVector3D centre = RigHeads::fixtureCentre(m_doc, fid);
         const bool bar = fx->heads() > 1;
         const QVector<QVector3D> heads = bar ? RigHeads::headPositions(m_doc, fid) : QVector<QVector3D>();
@@ -123,14 +137,14 @@ void LightCatch::place(StageBeams &stage)
         /* In a truss or a prop, or a lantern: it lights itself, or nothing
            says where it points. It answers over the floor under it, as a
            light standing there would. */
-        const bool glows = !l.stands && !l.throws;
+        const bool glows = l.glows = !l.stands && !l.throws;
         l.stands = l.stands || glows;
         l.first = int(m_places.size());
         for (int i : of.value(fid))
         {
             const int h = m_cells.at(i).head;
             Place p;
-            p.at = h >= 0 && h < heads.size() ? heads.at(h) : centre;
+            p.at = p.head = h >= 0 && h < heads.size() ? heads.at(h) : centre;
             if (glows)
                 p.at.setZ(mp->platformHeightAt(p.at.x(), p.at.y()));
             p.answer = i;
@@ -148,15 +162,28 @@ void LightCatch::place(StageBeams &stage)
         const QVector3D middle = (lo + hi) * 0.5f;
         l.middle = middle;
         l.size = (hi - lo).length() * 0.5f + (l.stands ? kStepHigh : 0.0f);
+        l.centre = middle;
+        l.round = (hi - lo).length() * 0.5f;
+        if (glows)
+        {
+            // Round the heads themselves, not the floor under them.
+            const QVector3D &a = m_places.at(l.first).head, &b = m_places.at(l.first + l.count - 1).head;
+            l.centre = (a + b) * 0.5f;
+            for (int k = l.first; k < l.first + l.count; ++k)
+                l.round = qMax(l.round, (m_places.at(k).head - l.centre).length());
+        }
 
-        if (l.throws)
+        if (l.throws || glows)
         {
             const double deg = RigHeads::beamAngle(fx, QByteArray());
             l.tanHalf = float(qTan(qDegreesToRadians((deg > 0.0 ? deg : AreaCover::defaultBeamDegrees()) * 0.5)));
+        }
+        if (l.throws)
+        {
             QVector3D at;
             bool onFloor = false;
             StageBeams::landing(m_doc, sight, middle, l.dir, BeamOcclusion::ownMounts(mp, fid), at, onFloor);
-            l.length = (at - middle).length();
+            l.length = l.thrown = (at - middle).length();
             /* From where it is a person's height over the floor. One that
                lands on a wall, or on nothing: over the deck under there; if
                it is never that low, only where it lands counts. */
@@ -377,5 +404,79 @@ const QVector<LightCatch::Caught> &LightCatch::person(StageBeams &stage, bool th
             m_caught[p.answer].level = best;
             m_some = true;
         }
+    return m_caught;
+}
+
+const QVector<LightCatch::Caught> &LightCatch::point(StageBeams &stage, const QVector3D &at, float size)
+{
+    place(stage);
+    clear();
+    const BeamOcclusion::Model &sight = stage.sight();
+    const float wide = qMax(0.05f, size);
+    // Straight at the house: what a light with no throw of its own shows it.
+    static const QVector3D kHouse(0.0f, 1.0f, 0.0f);
+    for (const Light &l : std::as_const(m_lights))
+    {
+        for (int k = l.first; k < l.first + l.count; ++k)
+            m_caught[m_places.at(k).answer].r = 1.0f;
+        m_some = true;
+
+        // Nowhere near it: passed over whole.
+        const bool floor = l.stands && !l.glows;
+        const QVector3D dir = l.glows ? kHouse : l.dir;
+        const float reach = l.glows ? StageBeams::reach() : l.thrown + wide;
+        const QVector3D from = at - l.centre;
+        const bool nearUnder = floor && std::hypot(from.x(), from.y()) < l.round + wide + kFloorPool;
+        const float along = qBound(0.0f, QVector3D::dotProduct(from, dir), reach);
+        const bool nearLight = (l.throws || l.glows)
+                               && (from - dir * along).length() < l.round + wide + kMostPool;
+        if (!nearUnder && !nearLight)
+            continue;
+
+        int blocked = -1;       // asked once a light, when it matters
+        for (int k = l.first; k < l.first + l.count; ++k)
+        {
+            const Place &p = m_places.at(k);
+            float best = 0.0f;
+            if (nearUnder)
+            {
+                const float x = p.head.x() - at.x(), y = p.head.y() - at.y();
+                best = shareAt(x * x + y * y, wide, kFloorPool);
+            }
+            if (nearLight && best < 1.0f)
+            {
+                const QVector3D to = at - p.head;
+                const float s = qBound(0.0f, QVector3D::dotProduct(to, dir), reach);
+                best = qMax(best, shareAt((to - dir * s).lengthSquared(), wide, poolAt(s, l.tanHalf)));
+            }
+            if (best <= 0.0f)
+                continue;
+            if (blocked < 0)
+                blocked = between(sight, at, p.head) ? 1 : 0;
+            if (blocked == 0)
+                m_caught[p.answer].level = best;
+        }
+    }
+    for (const Pointer &p : std::as_const(m_pointers))
+    {
+        const QVector<StageBeams::Beam> &beams = stage.beamsOf(p.fixture);
+        Caught &c = m_caught[p.answer];
+        if (beams.isEmpty())
+            continue;
+        c.r = 1.0f;
+        m_some = true;
+        for (int i = 0; i < beams.size(); ++i)
+        {
+            if (p.beam >= 0 && p.beam < beams.size() && p.beam != i)
+                continue;
+            const StageBeams::Beam &b = beams.at(i);
+            const float s = QVector3D::dotProduct(at - b.origin, b.dir);
+            if (s <= 0.0f)
+                continue;           // behind it
+            const float w = shareAt((at - b.origin - b.dir * s).lengthSquared(), qMax(kLeastPool, s * b.tanHalf), wide);
+            if (w > c.level && !between(sight, b.origin, at))
+                c.level = w;
+        }
+    }
     return m_caught;
 }

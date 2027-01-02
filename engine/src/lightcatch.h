@@ -77,6 +77,8 @@ public:
     /** A light that catches: it cannot point, and it is a light -- not a
      *  curtain, a relay, a flame, a hazer or a laser (FixtureRest::takesStrobe()). */
     static bool catches(const Fixture *fx);
+    /** A light, whether it can point or not: what a Throw runs on. */
+    static bool isLight(const Fixture *fx);
 
     /** One head of a light: (fixture, head). */
     struct Cell
@@ -109,6 +111,19 @@ public:
     /** What each has caught of someone standing at @p at (metres; only where
      *  on the stage counts); @p there false: nobody. */
     const QVector<Caught> &person(StageBeams &stage, bool there, const QVector3D &at, double reach);
+    /** How much each answers a ball of light in the air at @p at that isn't
+     *  there (Throw, docs/design/THROW.md), full within @p size of it
+     *  (metres) and eased out over its own pool:
+     *   - a light that can point by how far the ball is from its real beam
+     *     (StageBeams), lit or not;
+     *   - one in or on the floor by how far it stands from the spot under
+     *     the ball, a bar cell by cell;
+     *   - any other by how far the ball is from its own light, at any
+     *     height, a bar cell by cell; one with no throw of its own (in a
+     *     truss, a lantern) as if it faced the house.
+     *  Caught::r is 1 for a head that has a place on the plot. A closed
+     *  drape or a wall between the two is in the way. */
+    const QVector<Caught> &point(StageBeams &stage, const QVector3D &at, float size);
 
     /** The share of a light whose pool is @p pool wide (its radius, metres)
      *  for something @p width wide with its middle @p distance from the
@@ -121,7 +136,8 @@ public:
 private:
     struct Place
     {
-        QVector3D at;       ///< where the head is
+        QVector3D at;       ///< where it counts from: where the head is, or the floor under it
+        QVector3D head;     ///< where the head is
         int answer;         ///< its place in m_caught
     };
     struct Light
@@ -136,6 +152,17 @@ private:
         float tanHalf = 0.0f;
         QVector3D middle;           ///< a ball round all of it, to pass it over
         float size = 0.0f;
+        bool glows = false;         ///< no throw of its own: over the floor under it
+        QVector3D centre;           ///< a ball round its heads alone
+        float round = 0.0f;
+        float thrown = 0.0f;        ///< how far its light goes, to what it lands on
+    };
+    /** A head of a light that can point. */
+    struct Pointer
+    {
+        quint32 fixture;
+        int beam;                   ///< which of the light's beams (its arm); -1: the best of them
+        int answer;
     };
     void place(StageBeams &stage);
     void clear();
@@ -147,6 +174,7 @@ private:
     QVector<Cell> m_cells;
     QVector<Light> m_lights;
     QVector<Place> m_places;
+    QVector<Pointer> m_pointers;
     QVector<Caught> m_caught;
     QVector<QVector3D> m_colour;    ///< scratch: each head's colours, summed by share
     QVector<float> m_weight;        ///< scratch: and the shares

@@ -194,6 +194,45 @@ void AimSolver_Test::aShortPanReachesBehindByTiltingBack()
     QVERIFY(s.tiltDeg >= 0.0f && s.tiltDeg <= f.tiltMax);
 }
 
+void AimSolver_Test::aHeadGoesOnPastItsSeam()
+{
+    AimSolver::Frame f;
+    f.position = QVector3D(0.0f, 0.0f, 5.0f);
+    f.floorMounted = false;
+    f.panMax = 540.0f;
+    f.tiltMax = 270.0f;
+
+    // Across the stage behind it, a hand's breadth at a time: through its seam.
+    QVector<QVector3D> path;
+    for (int i = 0; i <= 60; ++i)
+        path << QVector3D(-3.0f + 0.1f * float(i), -2.0f, 1.0f);
+    float jump = 0.0f;
+    for (int i = 1; i < path.size(); ++i)
+        jump = qMax(jump, qAbs(AimSolver::solve(f, path.at(i)).panDeg - AimSolver::solve(f, path.at(i - 1)).panDeg));
+    QVERIFY2(jump > 300.0f, "the path doesn't cross the seam, so this tests nothing");
+
+    AimSolver::Solution at = AimSolver::solve(f, path.first());
+    for (int i = 1; i < path.size(); ++i)
+    {
+        const AimSolver::Solution next = AimSolver::solveNear(f, path.at(i), at.panDeg, at.tiltDeg);
+        QVERIFY2(next.reachable(), qPrintable(QString("point %1").arg(i)));
+        QVERIFY2(qAbs(next.panDeg - at.panDeg) < 5.0f && qAbs(next.tiltDeg - at.tiltDeg) < 5.0f,
+                 qPrintable(QString("point %1: pan %2 to %3").arg(i).arg(at.panDeg).arg(next.panDeg)));
+        // The same way of pointing there, or a whole turn from it.
+        const AimSolver::Solution plain = AimSolver::solve(f, path.at(i));
+        QVERIFY(qAbs(qAbs(next.panDeg - plain.panDeg) - 360.0f) < 0.01f || qAbs(next.panDeg - plain.panDeg) < 0.01f);
+        QVERIFY(qAbs(next.tiltDeg - plain.tiltDeg) < 0.01f);
+        at = next;
+    }
+
+    const QVector<AimSolver::Solution> all = AimSolver::solveAlong(f, path);
+    QCOMPARE(all.size(), path.size());
+    const AimSolver::Solution end = AimSolver::solve(f, path.last());
+    QVERIFY(qAbs(all.last().panDeg - end.panDeg) < 0.01f && qAbs(all.last().tiltDeg - end.tiltDeg) < 0.01f);
+    for (int i = 1; i < all.size(); ++i)
+        QVERIFY(all.at(i).reachable() && qAbs(all.at(i).panDeg - all.at(i - 1).panDeg) < 5.0f);
+}
+
 /* A 540/270 moving head: the UKing 100W spot's ranges. */
 static Fixture *makeSpot(Doc *doc, const QString &name)
 {

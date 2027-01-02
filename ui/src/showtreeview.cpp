@@ -9557,7 +9557,7 @@ bool ShowTreeView::refreshEffectRows(const QList<quint32> &palettes)
                     return false;
                 // The rest (what it runs on, its colours, its fork) has no
                 // value a fader moves: changed, it is another page.
-                if (!a.editable && (a.text != z.text || a.origin != z.origin || a.tip != z.tip
+                if (!a.editable && a.id != QLatin1String("keepsUp") && (a.text != z.text || a.origin != z.origin || a.tip != z.tip
                                     || a.palettes != z.palettes))
                     return false;
             }
@@ -9576,7 +9576,7 @@ bool ShowTreeView::refreshEffectRows(const QList<quint32> &palettes)
             if (r.editable && r.def.tune && qAbs(r.value - double(r.def.defaultValue)) > 1e-6)
                 ++set;
             const EffectRowWidgets &w = block.widgets.at(i);
-            if (!r.editable || w.value.isNull()
+            if ((!r.editable && r.id != QLatin1String("keepsUp")) || w.value.isNull()
                 || (r.value == was.value && r.text == was.text && r.origin == was.origin && r.tip == was.tip
                     && r.inactive == was.inactive))
                 continue;
@@ -9752,14 +9752,17 @@ QWidget *ShowTreeView::effectRowControl(const EffectRows::Row &r, quint32 cueId,
         h->addStretch(1);
         return cell;
     }
-    if (r.id == QLatin1String("startsFrom"))
+    if (r.id == QLatin1String("startsFrom") || r.id == QLatin1String("thrownFrom"))
     {
-        /* The point it spreads from: the layer's Aim target, picked here. */
+        /* The point it spreads from: the layer's Aim target, picked here.
+           Who throws a ball (thrownFrom): the effect's own target. */
+        const bool thrown = r.id == QLatin1String("thrownFrom");
         QWidget *cell = new QWidget(m_rowsHost);
         QHBoxLayout *h = new QHBoxLayout(cell);
         h->setContentsMargins(0, 0, 0, 0);
         QComboBox *combo = new QComboBox(cell);
-        combo->setObjectName(QStringLiteral("stEffectStartsFrom:%1").arg(key));
+        combo->setObjectName((thrown ? QStringLiteral("stEffectThrownFrom:%1")
+                                     : QStringLiteral("stEffectStartsFrom:%1")).arg(key));
         EffectParamSlider::wheelOnlyWhenFocused(combo);
         combo->addItem(r.noTarget, QVariant::fromValue(quint32(invalidId())));
         QList<const StageTarget *> targets;
@@ -9782,12 +9785,20 @@ QWidget *ShowTreeView::effectRowControl(const EffectRows::Row &r, quint32 cueId,
                           : r.tip);
         const quint32 now = r.targetId;
         connect(combo, QOverload<int>::of(&QComboBox::activated), this,
-                [this, cueId, layerId, target, combo, now](int i) {
+                [this, cueId, layerId, target, key, combo, now, thrown](int i) {
             const quint32 tid = combo->itemData(i).value<quint32>();
             if (tid == now)
                 return;                         // the same again: nothing to change
-            QTimer::singleShot(0, this, [this, cueId, layerId, target, tid]() {
-                EffectRows::setStartsFrom(m_doc, cueId, layerId, layerId == invalidId() ? target : Target(), tid);
+            QTimer::singleShot(0, this, [this, cueId, layerId, target, key, tid, thrown]() {
+                const Target t = layerId == invalidId() ? target : Target();
+                if (!thrown)
+                {
+                    EffectRows::setStartsFrom(m_doc, cueId, layerId, t, tid);
+                    return;
+                }
+                const QLCPalette *fx = EffectRows::playing(m_doc, cueId, layerId, t, key);
+                EffectRows::setThrownFrom(m_doc, cueId, layerId, t, key, tid,
+                                          effectScope(fx == nullptr ? QLCPalette::invalidId() : fx->id()));
             });
         });
         h->addWidget(combo);

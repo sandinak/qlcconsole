@@ -1210,6 +1210,10 @@ public:
      *  (stage right as they face the house) and a little in front, at hand
      *  height (kHandShare of their height). targetPosition() of a held prop. */
     QVector3D handPoint(const class StageTarget *p, quint32 blocking = currentBlockingMarker()) const;
+    /** The top of hand prop @p t in @p blocking, upright as the views draw
+     *  it: a staff's from the deck its holder stands on, a candle's its
+     *  flame. targetAimPoint() of anything else. */
+    QVector3D propTop(const class StageTarget *t, quint32 blocking = currentBlockingMarker()) const;
     /** Put hand prop @p t in @p blocking: at its own place, held by
      *  @p holder, or off stage. Undo is the caller's (TargetBlock). */
     void setTargetHold(class StageTarget *t, quint32 blocking, int hold, quint32 holder = UINT_MAX);

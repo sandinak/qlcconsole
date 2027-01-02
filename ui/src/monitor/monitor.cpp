@@ -67,6 +67,8 @@
 #include <QXmlStreamWriter>
 #include <QXmlStreamReader>
 #include "showfeatures.h"
+#include "flightpath.h"
+#include "paletteops.h"
 #include "showstatus.h"
 #include "studiotemplate.h"
 #include "showsettingsdialog.h"
@@ -455,7 +457,12 @@ Monitor::Monitor(QWidget* parent, Doc* doc, Qt::WindowFlags f)
         m_scopeTimer->start();
     });
     if (ShowTreeController *st = m_doc->showTree())
+    {
         connect(st, &ShowTreeController::changed, m_scopeTimer, kick);
+        connect(st, &ShowTreeController::editedCueChanged, m_scopeTimer, kick);
+    }
+    if (m_doc->paletteOps() != nullptr)
+        connect(m_doc->paletteOps(), &PaletteOps::changed, m_scopeTimer, kick);
     m_scopeTimer->start();
 }
 
@@ -528,6 +535,21 @@ void Monitor::refreshTargetScope()
         m_graphicsView->setTargetScope(all, ids);
     if (m_overviewView != NULL)
         m_overviewView->setTargetScope(all, ids);
+
+    // The way a thrown ball goes: of the look open in Build, and of the cue
+    // open in the Show Tree.
+    QList<quint32> open;
+    if (m_activeSceneId != 0xFFFFFFFF)
+        open << m_activeSceneId;
+    const ShowTree::Cue *edited = st != nullptr ? st->cue(st->editedCue()) : nullptr;
+    if (edited != nullptr)
+        if (const Collection *c = qobject_cast<const Collection *>(m_doc->function(edited->collection)))
+            open << c->functions();
+    open = FlightPath::throwing(m_doc, open);
+    if (m_graphicsView != NULL)
+        m_graphicsView->setThrowing(open);
+    if (m_overviewView != NULL)
+        m_overviewView->setThrowing(open);
 }
 
 void Monitor::refreshStageLooks()

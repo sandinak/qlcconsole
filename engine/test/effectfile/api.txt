@@ -89,3 +89,6 @@
 2 tag.floor
 2 tag.laser
 2 tag.strobe
+3 effect.flies
+3 inputs._light
+3 tag.light

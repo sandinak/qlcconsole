@@ -2234,6 +2234,31 @@ QString LookEditor::colourSourceText() const
         return QString();
     const QMap<QString, double> v = p->effectParamValues();
     const bool frontBehind = m_colourField != nullptr;
+    // A Throw's are the ball's, wherever they stand in the look.
+    if (QLCPalette::effectOwnsLook(p))
+    {
+        // Those under it, else those over every effect (EffectInstance::ballLook()).
+        QStringList under, names;
+        for (quint32 pid : effectColourLooks())
+            under << m_doc->palette(pid)->name();
+        for (quint32 pid : m_contextScene->palettes())
+        {
+            const QLCPalette *c = m_doc->palette(pid);
+            if (c != nullptr && c->type() == QLCPalette::Effect)
+                break;
+            if (c != nullptr && c->type() == QLCPalette::Color)
+                names << c->name();
+        }
+        if (!under.isEmpty())
+            names = under;
+        if (names.isEmpty())
+            return tr("Colours: a fire's own (no Colour look here). The first Colour look you add is the light, "
+                      "the second its landing.");
+        if (names.count() == 1)
+            return tr("Colours: %1 is the light and its landing. A second Colour look is the landing's own.")
+                   .arg(names.at(0));
+        return tr("Colours: %1 is the light, %2 its landing.").arg(names.at(0), names.at(1));
+    }
     // Fire Spread's Fire mode ignores every colour look: Firelight's own.
     if (frontBehind && v.value(QStringLiteral("colours"), 0.0) < 0.5)
         return tr("Colours: its own (Firelight's fire colours). Colour looks are not used.");
@@ -3991,6 +4016,7 @@ void LookEditor::rebuildEffectDynWidget()
         ftLabels["shutter"] = tr("Strobe/Shutter");
         ftLabels["matrix"]  = tr("Pixel matrix");
         ftLabels["floor"]   = tr("Floor lights under the subject");
+        ftLabels["light"]   = tr("Any light, moving or fixed");
         QStringList human;
         for (const QString &t : tmpScript.fixtureTypes())
             human << ftLabels.value(t, t);
@@ -4282,7 +4308,7 @@ void LookEditor::rebuildEffectDynWidget()
         for (const EffectScript::TargetDef &td : tgtdefs)
         {
             QComboBox *cb = new QComboBox(m_effectDynWidget);
-            cb->addItem(tr("(none)"), QVariant(StageTarget::invalidId()));
+            cb->addItem(td.none.isEmpty() ? tr("(none)") : td.none, QVariant(StageTarget::invalidId()));
 
             int selIdx = 0;
             quint32 bound = tgtBinds.value(td.name, StageTarget::invalidId());
@@ -4299,7 +4325,7 @@ void LookEditor::rebuildEffectDynWidget()
             cb->setProperty("targetSlot", td.name);
             connect(cb, QOverload<int>::of(&QComboBox::currentIndexChanged),
                     this, &LookEditor::slotEffectTargetBindingChanged);
-            tform->addRow(td.name, cb);
+            tform->addRow(td.label.isEmpty() ? td.name : td.label, cb);
         }
         dv->addLayout(tform);
     }

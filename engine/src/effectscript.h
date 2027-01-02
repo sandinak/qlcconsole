@@ -136,8 +136,8 @@ public:
      *  reason, where it would have run without what it asks for: no light,
      *  and no word. Raise it in the release that adds to the API
      *  (docs/dev/EFFECTSCRIPT_API.md, "API versions"): 1 is 0.6 and before,
-     *  2 is 0.7. */
-    static constexpr int ApiVersion = 2;
+     *  2 is 0.7, 3 is 0.8. */
+    static constexpr int ApiVersion = 3;
     int         apiVersion()   const { return m_apiVersion; }
     /** Generator content version (effect.version; default 1). Bumped by the
      *  author when params/behaviour change; used to reason about Effects
@@ -230,6 +230,13 @@ public:
      *  as "_caught", by the look's catches and reach. Declared as
      *  `effect.catches = true`. */
     bool        wantsCaught() const { return m_wantsCaught; }
+    /** It throws a ball of light (Flight, docs/design/THROW.md): from what
+     *  its target slot "from" names to the look's Aim target. Each tick it
+     *  gets where that is as "_light", and how much of each head is on it as
+     *  "_caught"; its run is as long as the flight and what comes after, and
+     *  the look's Colour and Dimmer are the ball's
+     *  (QLCPalette::effectOwnsLook()). Declared as `effect.flies = true`. */
+    bool        flies() const { return m_flies; }
     /** It reads the cue's time as "_cueTime" (seconds): the look's Length,
      *  else the chase step or Show Tree cue it plays in, else its
      *  naturalDurationMs -- what a one-shot's run length is. Declared as
@@ -269,6 +276,8 @@ public:
     };
     struct TargetDef {
         QString name, description;
+        QString label;          // what a person reads for it; empty: its name
+        QString none;           // what having none picked is called; empty: "(none)"
         bool optional = true;
     };
     struct ParamDef {
@@ -421,6 +430,7 @@ private:
     QString     m_mirrorPairsParam;
     bool        m_wantsFloorFollow = false;
     bool        m_wantsCaught = false;
+    bool        m_flies = false;
     bool        m_wantsCueTime = false;
     bool        m_playsPalettes = false;
     bool        m_endsWhenDone = false;

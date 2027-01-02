@@ -175,6 +175,14 @@ Heartbeat with **Starts from** set to the *Witch*: the rings come from
 wherever the witch is. The target ties the two together, so there is
 nothing else to connect.
 
+**Throw** uses two targets. A ball of light flies **From** one **To** the
+other: the pars it passes come up in turn, the steps glow under it, the
+moving lights hold their beams on it, and it bursts where it lands. Put it
+on the same layer, pick a performer for **From** and a mark for **To**, and
+look at the plot: the dashed line is the way it goes. Drag the mark and
+watch the line follow. The layer's first Colour is the ball and the second
+is the burst.
+
 ## Props in a hand: a staff in one cue, gone in a later one
 
 A **Staff** or a **Candle** target can be carried. Who holds it is part of

@@ -8517,10 +8517,17 @@ bool ShowTreeController::sceneToLayer(const Scene *scene, Layer *layer, QString 
         if ((p->type() == QLCPalette::Color || p->type() == QLCPalette::Dimmer)
             && QLCPalette::isEffectScoped(m_doc, pals, pid))
         {
-            if (currentEffect < 0)
+            if (currentEffect >= 0)
+            {
+                looks[currentEffect].own << pid;
+                continue;
+            }
+            // Over a Throw: the ball's all the same, as the layer's Colour or Dimmer.
+            bool ball = false;
+            for (quint32 other : pals)
+                ball = ball || QLCPalette::effectOwnsLook(m_doc->palette(other));
+            if (!ball)
                 return refuse(tr("its looks are not in the usual order"));
-            looks[currentEffect].own << pid;
-            continue;
         }
 
         const QString key = keyForPalette(pid);

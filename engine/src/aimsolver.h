@@ -21,6 +21,7 @@
 #define AIMSOLVER_H
 
 #include <QVector3D>
+#include <QVector>
 #include <QList>
 #include <QHash>
 
@@ -156,6 +157,18 @@ namespace AimSolver
      *  turn decides -- nothing about the stage, the grid or the
      *  calibration's last nudge -- so the same rig gives the same DMX. */
     Solution solve(const Frame &frame, const QVector3D &targetWorld);
+    /** The same for a head that is already turning after something (a thrown
+     *  ball): of all its ways of pointing at @p targetWorld that are in range,
+     *  the one nearest to where it was (@p panDeg, @p tiltDeg, as a Solution
+     *  has them). solve()'s own answer jumps a whole turn where the bearing
+     *  passes its seam, and half a turn under the head; this one goes on.
+     *  None in range: the one that is least out of it. */
+    Solution solveNear(const Frame &frame, const QVector3D &targetWorld, float panDeg, float tiltDeg);
+    /** solveNear() all along @p path, so that it ends where solve() points at
+     *  the last of it, as an Aim there does (another way round where that one
+     *  can't be held from one end to the other): what a head does that
+     *  follows it, one answer for each point. */
+    QVector<Solution> solveAlong(const Frame &frame, const QVector<QVector3D> &path);
     /** The pan solve() answers for @p relativePan (a bearing from the pan
      *  zero, -180..180) before invert: the turn chosen. What PanTurn reads
      *  to say where a turn's seam is. */

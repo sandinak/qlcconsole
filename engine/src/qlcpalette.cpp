@@ -31,6 +31,7 @@
 #include "effectscriptrunner.h"
 #include "aimsolver.h"
 #include "areacover.h"
+#include <QRegularExpression>
 #include <QMutex>
 #include <QFile>
 #include <QHash>
@@ -1239,33 +1240,49 @@ QList<quint32> QLCPalette::virtualDimmerChannels(const Fixture *fixture)
     return out;
 }
 
+/** What an effect's script says of the look's colours and dimmer. Read once a
+    script; asked from the DMX thread too, hence the lock. */
+static int lookUse(const QLCPalette *effect)
+{
+    enum { Uses = 1, Owns = 2 };
+    if (effect == NULL || effect->type() != QLCPalette::Effect)
+        return 0;
+    const QString path = effect->scriptPath();
+    if (path.isEmpty())
+        return 0;
+    static QMutex lock;
+    static QHash<QString, int> known;
+    QMutexLocker locker(&lock);
+    auto it = known.constFind(path);
+    if (it != known.constEnd())
+        return it.value();
+    int use = path.endsWith(QLatin1String("wled-device.js")) ? Uses : 0;
+    if (use == 0)
+    {
+        static const QRegularExpression flies(QStringLiteral("\\beffect\\.flies\\s*=\\s*true"));
+        const QString src = EffectScriptCache::source(path);
+        if (src.contains(QLatin1String("palettes.look")) || src.contains(QLatin1String("WLED.segment")))
+            use |= Uses;
+        if (flies.match(src).hasMatch())
+            use |= Owns;
+    }
+    known.insert(path, use);
+    return use;
+}
+
 bool QLCPalette::effectUsesLookColours(const QLCPalette *effect)
 {
     /* Whether an effect takes the look's colours and dimmer as its own input:
        a script reading palettes.look (directly, or through the WLED library),
        or the WLED device effect, which the host hands the look's colours. A
        movement, beam or fixed-colour effect (ballyhoo, gobo chase, amber
-       pulse) doesn't -- a colour under it is just part of the look. Read once
-       a script; asked from the DMX thread too, hence the lock. */
-    if (effect == NULL || effect->type() != Effect)
-        return false;
-    const QString path = effect->scriptPath();
-    if (path.isEmpty())
-        return false;
-    static QMutex lock;
-    static QHash<QString, bool> known;
-    QMutexLocker locker(&lock);
-    auto it = known.constFind(path);
-    if (it != known.constEnd())
-        return it.value();
-    bool uses = path.endsWith(QLatin1String("wled-device.js"));
-    if (!uses)
-    {
-        const QString src = EffectScriptCache::source(path);
-        uses = src.contains(QLatin1String("palettes.look")) || src.contains(QLatin1String("WLED.segment"));
-    }
-    known.insert(path, uses);
-    return uses;
+       pulse) doesn't -- a colour under it is just part of the look. */
+    return (lookUse(effect) & 1) != 0;
+}
+
+bool QLCPalette::effectOwnsLook(const QLCPalette *effect)
+{
+    return (lookUse(effect) & 2) != 0;
 }
 
 bool QLCPalette::isEffectScoped(Doc *doc, const QList<quint32> &orderedPalettes, quint32 paletteId)
@@ -1277,19 +1294,27 @@ bool QLCPalette::isEffectScoped(Doc *doc, const QList<quint32> &orderedPalettes,
        NOT painted onto the fixtures as the look's static base. An effect that
        takes the look's colours uses them as its colours; one that doesn't (a
        ballyhoo) has the host apply them with its output (EffectInstance).
-       Those above every effect are the look's own, across all its effects.
+       Those above every effect are the look's own, across all its effects --
+       but a Throw's look has nothing of its own: its Colour and Dimmer are
+       the ball's, wherever they stand.
        An Aim, Pan/Tilt, Gobo... is never an effect's: an Aim after an effect
        never aimed. */
     QLCPalette *self = doc->palette(paletteId);
     if (self == NULL || (self->type() != Color && self->type() != Dimmer))
         return false;
+    bool under = true;                      // still over it
     for (quint32 pid : orderedPalettes)
     {
         if (pid == paletteId)
-            return false;
+        {
+            under = false;
+            continue;
+        }
         QLCPalette *p = doc->palette(pid);
-        if (p != NULL && p->type() == Effect)
-            return true;                    // under an effect
+        if (p == NULL || p->type() != Effect)
+            continue;
+        if (under || effectOwnsLook(p))
+            return true;                    // under an effect, or one that takes them all
     }
     return false;
 }

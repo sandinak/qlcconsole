@@ -1308,6 +1308,13 @@ layer's lights that can't point: **Runs on** says how many, and that the
 rest are what they catch. With **Catches: A Person** a **Person** row says
 who (the layer's Aim target; *Nobody* until you pick one).
 
+**Throw** ([what it does](effects.md#throw)) has a row for who throws it,
+**From** (*Above the target* until you pick one), and one for where it
+lands, **To** (the layer's Aim target; *Centre stage* with none). **Runs on**
+says how many moving lights follow it and how many fixed lights answer it,
+its two **Colours** are **The Light** and **The Landing**, and **Keeps up**
+is the shortest Flight Time your moving lights can follow.
+
 **An effect on the cue is one effect across its layers.** Drop it on the
 cue (or `cue look effect Sinelon`): a Sinelon runs across the stage as one,
 over every layer of the cue's own, laid out by where the fixtures stand.

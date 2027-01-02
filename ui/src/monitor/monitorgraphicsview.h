@@ -1180,6 +1180,9 @@ public:
      *  down never vanishes). */
     void setTargetScope(bool all, const QSet<quint32> &ids);
     bool targetInScope(quint32 targetId) const;
+    /** The scenes open to edit that throw a ball of light: the way it goes
+     *  is drawn (FlightPath). */
+    void setThrowing(const QList<quint32> &scenes);
     /** False when the blocking shown puts the target off stage (BLOCKING.md). */
     bool targetOnStageNow(quint32 targetId) const;
     /** Another show: none of its targets is newly placed. */
@@ -1866,6 +1869,7 @@ private:
     bool m_targetsOnLightPending = false;   ///< updateTargetsOnLight() queued a rebuild
     bool m_targetScopeAll = true;
     QSet<quint32> m_targetScope;
+    QList<quint32> m_throwing;      ///< setThrowing()
     /** Targets this view has seen (to tell a new one) and the ones placed
      *  since the show opened: drawn whatever the scope. */
     QSet<quint32> m_knownTargets;

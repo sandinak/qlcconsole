@@ -38,6 +38,7 @@
 #include "shrinkablebar.h"
 #include "effectorigin.h"
 #include "effectscript.h"
+#include "flight.h"
 #include "doc.h"
 
 #define SETTINGS_RECENT "lookeditor/recentEffects"
@@ -988,6 +989,9 @@ EffectBrowser::Preview EffectBrowser::previewWith(Run *run, double t, bool steer
     QJSEngine *eng = run->script.engine();
     if (run->script.fixtureTypes().contains(QStringLiteral("matrix")))
         return previewMatrix(run, t);
+    // A Throw is shown on a row of lights that cannot point: the ball goes by.
+    const bool flies = run->script.flies();
+    constexpr double kLandsAt = 12.0;       // the light it comes down on
     QJSValue fixtures = eng->newArray(kLights);
     for (int i = 0; i < kLights; ++i)
     {
@@ -996,7 +1000,7 @@ EffectBrowser::Preview EffectBrowser::previewWith(Run *run, double t, bool steer
         o.setProperty(QStringLiteral("head"), 0);
         o.setProperty(QStringLiteral("hasRGB"), true);
         o.setProperty(QStringLiteral("hasDimmer"), true);
-        o.setProperty(QStringLiteral("hasPanTilt"), true);
+        o.setProperty(QStringLiteral("hasPanTilt"), !flies);
         o.setProperty(QStringLiteral("panRange"), 540);
         o.setProperty(QStringLiteral("tiltRange"), 270);
         QJSValue pos = eng->newObject();
@@ -1047,12 +1051,13 @@ EffectBrowser::Preview EffectBrowser::previewWith(Run *run, double t, bool steer
     inputs.setProperty(QStringLiteral("_beatCount"), int(t * 2.0));
     if (run->script.wantsStartPoint())
     {
-        // Out from the middle of the row (Ring).
+        // Out from the middle of the row, or from where a Throw comes down.
+        const double at = flies ? kLandsAt : (kLights - 1) / 2.0;
         QVector<float> from(kLights);
         QVector<qint32> order(kLights);
         for (int i = 0; i < kLights; ++i)
         {
-            from[i] = float(std::fabs(i - (kLights - 1) / 2.0) * 0.5);
+            from[i] = float(std::fabs(i - at) * 0.5);
             order[i] = i;
         }
         std::stable_sort(order.begin(), order.end(), [&from](qint32 a, qint32 b) { return from.at(a) < from.at(b); });
@@ -1064,7 +1069,30 @@ EffectBrowser::Preview EffectBrowser::previewWith(Run *run, double t, bool steer
         inputs.setProperty(QStringLiteral("_startOrder"), block(order));
         inputs.setProperty(QStringLiteral("_startFar"), double(from.at(order.last())));
     }
-    if (run->script.wantsCaught())
+    if (flies)
+    {
+        // Thrown from the left, again and again: one flight, its burst, a breath.
+        const Flight::Settings s;           // as it comes
+        const Flight::Place ball = Flight::at(QVector3D(1.0f, 0, 0), QVector3D(float(kLandsAt), 0, 0),
+                                              s, std::fmod(t, s.endS() + 0.5));
+        QJSValue light = eng->newObject();
+        light.setProperty(QStringLiteral("x"), double(ball.at.x()));
+        light.setProperty(QStringLiteral("y"), 0.0);
+        light.setProperty(QStringLiteral("z"), 0.0);
+        light.setProperty(QStringLiteral("stage"), ball.stage);
+        light.setProperty(QStringLiteral("since"), ball.since);
+        light.setProperty(QStringLiteral("way"), ball.way);
+        inputs.setProperty(QStringLiteral("_light"), light);
+        QVector<float> caught(kLights * 4, 1.0f);
+        for (int i = 0; i < kLights; ++i)
+            caught[i * 4] = float(qBound(0.0, 1.6 - std::fabs(double(i) - double(ball.at.x())) / 1.2, 1.0));
+        inputs.setProperty(QStringLiteral("_caught"),
+                           eng->toScriptValue(QByteArray(reinterpret_cast<const char *>(caught.constData()),
+                                                         caught.size() * qsizetype(sizeof(float)))));
+        inputs.setProperty(QStringLiteral("_dt"), run->tickedAt < 0.0 ? 0.0 : qBound(0.0, t - run->tickedAt, 1.0));
+        run->tickedAt = t;
+    }
+    else if (run->script.wantsCaught())
     {
         // A moving light's beam sweeping to and fro over the row, blue: what
         // the lights in it catch (Catch, Color Catch).
@@ -1199,7 +1227,7 @@ EffectBrowser::Preview EffectBrowser::previewWith(Run *run, double t, bool steer
                                ? qBound(0.0, num(o.property(QStringLiteral("dimmer"))), 1.0) : -1.0;
         if (hasRgb)
         {
-            // "mix" (Ring): how much of the light is the effect's.
+            // "mix" (Ring, Throw): how much of the light is the effect's.
             const QJSValue mix = o.property(QStringLiteral("mix"));
             const double m = (dim < 0.0 ? 1.0 : dim) * (mix.isNumber() ? qBound(0.0, mix.toNumber(), 1.0) : 1.0);
             out[i] = QColor(qBound(0, qRound(qBound(-1.0, num(o.property(QStringLiteral("r"))), 1e6) * m), 255),

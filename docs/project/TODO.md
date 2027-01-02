@@ -274,6 +274,39 @@ a depth line before it is built.
     maker's extra records matter, and name the desks in **File ▸ Import**.
     When it ships, the site's Coming from Eos page drops its untested route
     through the Eos software ("Older ETC and Strand desks").
+13. **Throw: a light that isn't there** (owner, 2026-12-27, picked from six
+    playable ideas after Catch, https://claude.ai/artifact/CNufdSCwJxFpNVNkMU7Loj;
+    ROI: a spell, a thrown lantern or a shooting star from the lights a show
+    has, by the plot instead of a chase timed by hand; depth: drop it on a
+    layer with an Aim, five settings, the rest folded). One effect: a ball of
+    light flies from a target to the layer's Aim, the fixed lights and steps
+    answer as it passes, the moving lights hold on it, it bursts where it
+    lands. **Built 12-31** (the owner: "lets build the rest"), PR #230,
+    kept out of 0.7 unless the owner asks for it there. Design:
+    [THROW.md](../design/THROW.md). *Carried Light* and *Passing Light*
+    follow it.
+14. **A follow spot that leaves a trail** (owner, 2026-12-27: "Paint that
+    follows followspot can be a setting on followspot"; ROI: a dancer paints
+    the steps with color, from the point the follow spot already moves; depth:
+    one setting beside Floor Lights). **Leaves a Trail**: Off, Fades, Stays
+    (until the cue changes), in the layer's color. Catch's *A Person* with a
+    long Trail already does the fading one. Takes the place of the bigger
+    *Paint* (any color anywhere on the floor, solved over the rig).
+15. **Live inputs: one way in for data from other apps** (owner, 2026-12-27:
+    "we really should consider a consistent method to import data from other
+    things like that .. not sure it should integrate directly"; to design
+    before anything is built; ROI: a mixer, a tracker, a camera or a sensor
+    can drive a look without the app knowing any of them; depth: Advanced).
+    Named values in Connections (a level, an on/off, a color, a place on the
+    stage), each with what it is now, when it was last heard and what happens
+    when it goes quiet, sent over OSC. An effect or a target uses one by
+    name. Never a hazard. Builds on the effect input slots
+    (`QLCPalette::effectInputBindings()`, by channel number today) and takes
+    in the joystick, midi and audio data channels and FLOOR_FOLLOW.md's
+    `TargetFeed`. First user: *Voices* (whoever sings is lit, from the mixer
+    app's levels).
+    Not scheduled, from the same six ideas: *Voices*, *Rewind*, *Shadow*,
+    then *Bounce*.
 
 Ruled out by the owner, 2026-12-24: **Unreal Engine**, built in or as a
 companion. The Rig Overview is good enough for what the app is for.

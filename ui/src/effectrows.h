@@ -18,6 +18,8 @@
 #include <QList>
 #include <QString>
 
+#include <functional>
+
 #include "effectscript.h"
 #include "showtreemodel.h"
 
@@ -48,7 +50,7 @@ class EffectRows
 public:
     struct Row
     {
-        QString id;             //!< "runsOn", "moves", "colours", "runs", or the param's name
+        QString id;             //!< "runsOn", "moves", "colours", "runs", "keepsUp", or the param's name
         QString label;          //!< "Runs on", "Chase speed"
         QString text;           //!< "Towers · 12 fixtures", "3"
         QString origin;         //!< empty: this cue's own; else where it comes from
@@ -72,8 +74,9 @@ public:
         QList<quint32> palettes;
         QStringList colourNames;
         quint32 targetId = 0xFFFFFFFF;
-        /** "startsFrom": what the layer having no target is called ("Centre
-         *  stage" for a spread, "Nobody" for the person Catch follows). */
+        /** "startsFrom", "thrownFrom": what having no target is called
+         *  ("Centre stage" for a spread, "Nobody" for the person Catch
+         *  follows, "Above the target" for a ball nobody throws). */
         QString noTarget;
         /** "frontBehind": the colours are the layer's, not the effect's own. */
         bool fromLayer = false;
@@ -108,7 +111,9 @@ public:
      *  @p fixtureTypes "freerotate" (Free Spin) the rest are those with no
      *  free rotation; with "fixed" (Catch), those that can point: "Pars ·
      *  4 fixtures (Spots can point: caught, not catching)", and the ones
-     *  the plot has no place for, which never catch. */
+     *  the plot has no place for, which never catch. With "light" (Throw),
+     *  who does what: "10 moving lights follow it, 46 fixed lights answer
+     *  it", and the ones that are no light. */
     static QString runsOnText(Doc *doc, const QString &key, const QList<ShowTree::Target> &targets,
                               const QStringList &fixtureTypes = QStringList());
 
@@ -176,6 +181,27 @@ public:
      *  here). One undo step; false: no change. */
     static bool setStartsFrom(Doc *doc, quint32 cueId, quint32 layerId, const ShowTree::Target &target,
                               quint32 stageTargetId);
+
+    /** Who throws a Throw's ball here: stage target @p stageTargetId
+     *  (invalid: nobody, it drops from above where it lands). The effect's
+     *  own setting, so @p scope as setParam()'s. One undo step; false: no
+     *  such effect here, or no change. */
+    static bool setThrownFrom(Doc *doc, quint32 cueId, quint32 layerId, const ShowTree::Target &target,
+                              const QString &key, quint32 stageTargetId, Scope scope = ThisCue);
+
+private:
+    static QString lightsText(Doc *doc, const QList<ShowTree::Target> &targets);
+    /** The rows only a Throw has, before its settings: From and To. */
+    static void flightRows(Doc *doc, const ShowTree::ResolvedLayer &layer, quint32 cueId,
+                           const QLCPalette *p, const QString &fromPalette, QList<Row> &out);
+    /** How fast the moving lights here can follow it; no text: none do. */
+    static Row keepsUpRow(Doc *doc, const ShowTree::ResolvedLayer &layer, const QList<ShowTree::Target> &targets,
+                          const QLCPalette *p);
+    /** Change effect @p key here with @p change, on this cue's own copy or
+     *  in place, by @p scope: what setParam() and setThrownFrom() share. */
+    static bool changeEffect(Doc *doc, quint32 cueId, quint32 layerId, const ShowTree::Target &target,
+                             const QString &key, const QString &label, Scope scope, const QString &mergeKey,
+                             const std::function<void(QLCPalette *)> &change);
 };
 
 /** @} */

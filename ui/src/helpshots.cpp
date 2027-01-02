@@ -95,6 +95,7 @@
 #include "effectscriptrunner.h"
 #include "effectscriptcache.h"
 #include "stagebeams.h"
+#include "flight.h"
 #include "righeads.h"
 #include "stagetarget.h"
 #include "qlcpalette.h"
@@ -1814,6 +1815,104 @@ QList<HelpShots::Shot> HelpShots::shots()
             mon->m_overviewDlg->close();
         if (mon != NULL)
             mon->m_props->removeStageTarget(*catchMark);
+        doc->resetModified();
+    } };
+
+    /* Throw: the ball half way over, thrown slowly by someone stage right:
+       the movers' beams cross on it and the pars it is under are up. Taken
+       out again afterwards. */
+    struct Thrown { QList<quint32> functions, palettes, targets; };
+    auto thrown = std::make_shared<Thrown>();
+    list << Shot{ QStringLiteral("effects-throw"), [=]() {
+        window();
+        Frame f;
+        Monitor *mon = studio(MonitorGraphicsView::PovTop);
+        QList<quint32> lights, pars;
+        for (const Fixture *fx : doc->fixtures())
+        {
+            lights << fx->id();
+            if (!fx->name().startsWith(QLatin1String("Mover")))
+                pars << fx->id();
+        }
+        if (mon == NULL || pars.size() < 4)
+            return f;
+        // Under the row of pars, from one end of it to the other.
+        QVector3D ends[2] = { RigHeads::fixtureCentre(doc, pars.first()), RigHeads::fixtureCentre(doc, pars.first()) };
+        for (quint32 id : std::as_const(pars))
+        {
+            const QVector3D at = RigHeads::fixtureCentre(doc, id);
+            if (at.x() < ends[0].x())
+                ends[0] = at;
+            if (at.x() > ends[1].x())
+                ends[1] = at;
+        }
+        for (int i = 0; i < 2; ++i)
+        {
+            StageTarget *t = mon->m_props->addStageTarget();
+            t->setName(i == 0 ? QStringLiteral("Witch") : QStringLiteral("HelpShot Mark"));
+            if (i == 0)
+                t->setKind(StageTarget::Kind::Person);
+            QVector3D at = ends[i], dir, floor;
+            bool onFloor = false;
+            // Where that par's own light meets the deck.
+            if (RigHeads::fixedThrow(doc, i == 0 ? pars.first() : pars.last(), dir)
+                && StageBeams::landing(doc, BeamOcclusion::Model(), at, dir, QVector<BeamOcclusion::Exclude>(), floor, onFloor))
+                at.setY(floor.y());
+            at.setZ(i == 0 ? 0.0f : 0.5f);
+            t->setPosition(at);
+            thrown->targets << t->id();
+        }
+        auto look = [&](QLCPalette::PaletteType type) {
+            QLCPalette *p = new QLCPalette(type, doc);
+            p->setName(QStringLiteral("HelpShot %1").arg(thrown->palettes.size()));
+            doc->addPalette(p);
+            thrown->palettes << p->id();
+            return p;
+        };
+        QLCPalette *aim = look(QLCPalette::Aim), *ball = look(QLCPalette::Effect);
+        aim->setStageTargetId(thrown->targets.last());
+        ball->setScriptPath(doc->effectScriptRunner()->cache()->scriptPath(QStringLiteral("Throw")));
+        ball->setEffectTargetBinding(Flight::fromSlot(), thrown->targets.first());
+        ball->setEffectParamValue(QStringLiteral("flightTime"), 6.0);       // slowly: the picture is of its middle
+        ball->setEffectParamValue(QStringLiteral("flicker"), 0.0);
+        Scene *s = new Scene(doc);
+        s->setName(QStringLiteral("Throw"));
+        for (quint32 id : std::as_const(lights))
+            s->addFixture(id);
+        s->addPalette(aim->id());
+        s->addPalette(ball->id());
+        doc->addFunction(s);
+        thrown->functions << s->id();
+        mon->showStageOverview();
+        settle();
+        if (mon->m_overviewDlg == NULL)
+            return f;
+        if (QCheckBox *gpu = mon->m_overviewDlg->findChild<QCheckBox *>(QStringLiteral("rigGpu")))
+            gpu->setChecked(false);
+        mon->m_overviewDlg->setFloating(true);
+        mon->m_overviewDlg->resize(1100, 760);
+        settle();
+        s->start(doc->masterTimer(), FunctionParent::master());
+        QElapsedTimer flying;
+        for (flying.start(); flying.elapsed() < 3300; )
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+        f.grab = mon->m_overviewDlg;
+        return f;
+    }, [=]() {
+        for (quint32 id : std::as_const(thrown->functions))
+            if (Function *fn = doc->function(id))
+            {
+                fn->stopAndWait();
+                doc->deleteFunction(id);
+            }
+        for (quint32 id : std::as_const(thrown->palettes))
+            doc->deletePalette(id);
+        Monitor *mon = Monitor::instance();
+        if (mon != NULL && mon->m_overviewDlg != NULL)
+            mon->m_overviewDlg->close();
+        if (mon != NULL)
+            for (quint32 id : std::as_const(thrown->targets))
+                mon->m_props->removeStageTarget(id);
         doc->resetModified();
     } };
 
