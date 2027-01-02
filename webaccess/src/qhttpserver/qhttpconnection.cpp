@@ -206,6 +206,11 @@ void QHttpSocketConnection::waitForPage()
     m_stallTimer->start(m_server != nullptr ? m_server->m_stallMs : QHttpServer::kStallMs);
 }
 
+int QHttpSocketConnection::hearOutMs() const
+{
+    return m_server != nullptr ? qMin(kHearOutMs, m_server->m_stallMs) : kHearOutMs;
+}
+
 void QHttpSocketConnection::slotStalled()
 {
     if (!m_socket || m_isWebSocket)
@@ -215,7 +220,7 @@ void QHttpSocketConnection::slotStalled()
         if (m_heardMore && --m_looksLeft > 0)
         {
             m_heardMore = false;
-            m_stallTimer->start();
+            m_stallTimer->start(hearOutMs());
         }
         else if (m_heardMore || m_socket->bytesToWrite() > 0)
             m_socket->abort();
@@ -266,7 +271,7 @@ void QHttpSocketConnection::parseRequest()
             m_socket->write(reply);
             m_refused = true;
             m_looksLeft = kMostHearOuts;
-            m_stallTimer->start(qMin(kHearOutMs, m_server != nullptr ? m_server->m_stallMs : kHearOutMs));
+            m_stallTimer->start(hearOutMs());
             break;
         }
 
