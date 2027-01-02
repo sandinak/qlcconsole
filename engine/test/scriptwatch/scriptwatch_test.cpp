@@ -124,14 +124,17 @@ void ScriptWatch_Test::oneThatIsHeldUpIsNotStopped()
     QJSEngine engine;
     QJSEngine::setObjectOwnership(this, QJSEngine::CppOwnership);
     engine.globalObject().setProperty(QStringLiteral("host"), engine.newQObject(this));
-    {
-        // 800 ms, of the 400 a call has here
-        const ScriptWatch watch(&engine);
-        QCOMPARE(engine.evaluate(QStringLiteral("for (var i = 0; i < 40; ++i) host.holdUp(20); i")).toInt(), 40);
-        QVERIFY(!watch.stopped());
-    }
     QElapsedTimer t;
     t.start();
+    {
+        // 800 ms, of the 400 a call has here, however long a wait takes: one
+        // of 20 ms can be 50 and more on a slow Mac.
+        const ScriptWatch watch(&engine);
+        const QJSValue end = engine.evaluate(QStringLiteral("var from = Date.now(); while (Date.now() - from < 800) host.holdUp(20); 'end'"));
+        QVERIFY2(!watch.stopped(), qPrintable(QStringLiteral("stopped after %1 ms").arg(t.elapsed())));
+        QCOMPARE(end.toString(), QStringLiteral("end"));
+    }
+    t.restart();
     {
         const ScriptWatch watch(&engine);
         QVERIFY(engine.evaluate(QStringLiteral("while (true) host.holdUp(20)")).isError());

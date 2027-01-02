@@ -152,10 +152,12 @@ FixtureRemap::FixtureRemap(Doc *doc, QWidget *parent)
     App *mainApp = (App *)m_doc->parent();
     QString prjName = mainApp->fileName();
 
-    if (prjName.lastIndexOf(".") > 0)
-        prjName.insert(prjName.lastIndexOf("."), tr(" (remapped)"));
-    else
-        prjName.append(tr(" (remapped)"));
+    // A show with no file yet has no name to go by: left blank, OK asks for one (Save As)
+    if (!prjName.isEmpty())
+    {
+        const qsizetype dot = prjName.lastIndexOf('.');
+        prjName.insert(dot > prjName.lastIndexOf('/') + 1 ? dot : prjName.size(), tr(" (remapped)"));
+    }
 
     m_targetProjectLabel->setText(prjName);
 }
@@ -1190,8 +1192,9 @@ void FixtureRemap::accept()
      * 8 - save the remapped project into a new file
      * ********************************************************************** */
     App *mainApp = (App *)m_doc->parent();
-    if (m_targetProjectLabel->text().endsWith(".qxw") == false)
-        m_targetProjectLabel->setText(m_targetProjectLabel->text() + ".qxw");
+    if (!m_targetProjectLabel->text().isEmpty())
+        m_targetProjectLabel->setText(App::saveAsFileName(m_targetProjectLabel->text(),
+                                                          App::saveAsDefaultFilter(mainApp->fileName())));
     mainApp->setFileName(m_targetProjectLabel->text());
     mainApp->slotFileSave();
 
