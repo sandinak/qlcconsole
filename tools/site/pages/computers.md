@@ -22,7 +22,8 @@ on, so that is what we'd pick. Any of them has the power for a school show.
 
 The same download runs on Apple silicon and Intel Macs. Our own Macs run
 macOS 26 and 27. We've checked the download on a clean Intel Mac with
-macOS 13, and run 0.6.3 on an Intel Mac with macOS 12. The full test suite runs on a
+macOS 13. On an Intel Mac with macOS 12 we've used 0.6.1, and 0.6.3 passes our
+release checks. The full test suite runs on a
 Mac before every release.
 
 An Intel Mac sends DMX well, but its 3D Rig Overview is about four times

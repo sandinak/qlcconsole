@@ -53,7 +53,9 @@ async function shot(pg, file, label, full) {
     const browser = await chromium.launch();
     for (const [size, w, h] of SIZES) {
         const pg = await browser.newPage({ viewport: { width: w, height: h } });
-        await pg.goto(BASE + '/', { waitUntil: 'load' });
+        // The preview's PHP server is slow on its first page: ask up to three times.
+        for (let n = 0, ok = null; n < 3 && !ok; n++)
+            ok = await pg.goto(BASE + '/', { waitUntil: 'load', timeout: 60000 }).catch(e => { if (n === 2) throw e; return null; });
         // The menus: every top menu open, then every submenu flown out.
         if (size === 'phone') {
             await pg.click('.qh .menu');

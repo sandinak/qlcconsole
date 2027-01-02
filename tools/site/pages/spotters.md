@@ -27,8 +27,9 @@ taped-down button never fires anything. Each Burst also has a time limit
 for its cue, 10 seconds unless you change it.
 
 Only a GO of the show's own cue lists fires a hazard. A preview, Blind, a
-Test button or a Virtual Console button never do. Blackout cuts them all until
-the next GO, and the emergency stop disarms them.
+Test button or a Virtual Console button never do. Blackout cuts them until the
+next GO (a hazer set to **Ignore Blackout** runs on), and the emergency stop
+disarms them.
 
 **Set each laser's class** in Fixture Properties. Without one it counts as a
 plain light, and Show Review lists it until you do.
