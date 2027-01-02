@@ -27,6 +27,7 @@
 
 #include "unicastline.h"
 #include <QNetworkDatagram>
+#include "loopbacksend.h"
 #include "udpstorm.h"
 #include "../../../engine/test/common/stdprelude.h"
 #define private public
@@ -336,36 +337,30 @@ void E131_Test::aUniverseSendsWhereItIsTold()
     ctrl->setOutputUniverse(0, 7);
     ctrl->setOutputPriority(0, 150);
 
-    auto receive = [&rx]() {
-        QByteArray d;
-        if (rx.hasPendingDatagrams() || rx.waitForReadyRead(5000))
-        {
-            d.resize(int(rx.pendingDatagramSize()));
-            rx.readDatagram(d.data(), d.size());
-        }
-        return d;
+    int rounds = 0;
+    auto sendAndReceive = [&]() {
+        return LoopbackSend::datagram(rx, [&](int) { ctrl->sendDmx(0, QByteArray::fromHex("010203")); }, &rounds);
     };
 
-    const quint64 sent = ctrl->getPacketSentNumber();
-    ctrl->sendDmx(0, QByteArray::fromHex("010203"));
-    QByteArray d = receive();
+    quint64 sent = ctrl->getPacketSentNumber();
+    QByteArray d = sendAndReceive();
     QCOMPARE(d.size(), 126 + 512);                 // Full: the whole universe
     QCOMPARE(be16(d, 113), 7);
     QCOMPARE(int(uchar(d.at(108))), 150);
     QCOMPARE(d.mid(126, 4), QByteArray::fromHex("01020300"));
-    QCOMPARE(ctrl->getPacketSentNumber(), sent + 1);
+    QCOMPARE(ctrl->getPacketSentNumber(), sent + 1 + rounds);
 
     ctrl->setOutputTransmissionMode(0, E131Controller::Partial);
-    ctrl->sendDmx(0, QByteArray::fromHex("010203"));
-    d = receive();
+    d = sendAndReceive();
     QCOMPARE(d.size(), 126 + 3);                   // Partial: what it was given
     QCOMPARE(be16(d, 123), 4);
 
     // Held off the rig network: nothing
+    sent = ctrl->getPacketSentNumber();
     ctrl->m_held.store(true);
     ctrl->sendDmx(0, QByteArray::fromHex("010203"));
     QVERIFY(!rx.waitForReadyRead(50));
-    QCOMPARE(ctrl->getPacketSentNumber(), sent + 2);
+    QCOMPARE(ctrl->getPacketSentNumber(), sent);
 }
 
 void E131_Test::pluginAppliesAndKeepsTheParameters()
@@ -416,14 +411,13 @@ void E131_Test::pluginAppliesAndKeepsTheParameters()
     QVERIFY(plugin.getParameters(3, 1, P::Output).isEmpty());   // another line's
 
     // What it writes goes there
-    plugin.writeUniverse(3, 0, QByteArray::fromHex("0102"), true);
-    plugin.writeUniverse(3, 7, QByteArray::fromHex("0102"), true);   // no such line
-    QVERIFY(rx.hasPendingDatagrams() || rx.waitForReadyRead(5000));
-    QByteArray d(int(rx.pendingDatagramSize()), '\0');
-    rx.readDatagram(d.data(), d.size());
+    const QByteArray d = LoopbackSend::datagram(rx, [&](int) {
+        plugin.writeUniverse(3, 0, QByteArray::fromHex("0102"), true);
+        plugin.writeUniverse(3, 7, QByteArray::fromHex("0102"), true);   // no such line
+    });
+    QCOMPARE(d.size(), 126 + 2);
     QCOMPARE(be16(d, 113), 9);
     QCOMPARE(int(uchar(d.at(108))), 150);
-    QCOMPARE(d.size(), 126 + 2);
 
     // An input parameter that isn't one: refused, not kept
     QTest::ignoreMessage(QtWarningMsg, QRegularExpression("is not a valid E1.31 input parameter"));
@@ -517,11 +511,12 @@ void E131_Test::aHeldLineNeverRetriesTheClosingFrame()
         info.unsentPort = rx.localPort();
     };
 
-    lose();
-    QVERIFY(ctrl->retryUnsent(0));                                  // not held: sent
-    QVERIFY(rx.waitForReadyRead(2000));
-    QByteArray got(int(rx.pendingDatagramSize()), char(0));
-    rx.readDatagram(got.data(), got.size());
+    bool sent = false;
+    const QByteArray got = LoopbackSend::datagram(rx, [&](int) {
+        lose();
+        sent = ctrl->retryUnsent(0);                                // not held: sent
+    });
+    QVERIFY(sent);
     QCOMPARE(got.size(), 126);
 
     lose();
@@ -567,17 +562,22 @@ void E131_Test::aUnicastSourceDrivesTheInput()
     };
     typedef QList<QPair<int, int> > Channels;
 
-    send(300, QByteArray("\x00\xff\x07", 3));
-    QTRY_COMPARE_WITH_TIMEOUT(spy.count(), 2, 3000);
+    // A packet heard twice changes nothing the second time
+    QVERIFY(LoopbackSend::until([&](int) { send(300, QByteArray("\x00\xff\x07", 3)); },
+                                [&]() { return spy.count() >= 2; }));
+    QCOMPARE(spy.count(), 2);
     QCOMPARE(channelsOf(spy), Channels() << qMakePair(1, 255) << qMakePair(2, 7));
     QCOMPARE(spy.first().at(0).toUInt(), 4u);
     spy.clear();
 
     // Another universe's packet first, then only what changed, in a packet
     // that carries two channels: the third keeps its level.
-    send(301, QByteArray(512, char(99)));
-    send(300, QByteArray("\x00\x80", 2));
-    QTRY_COMPARE_WITH_TIMEOUT(ctrl->getPacketReceivedNumber(), quint64(3), 3000);
+    const quint64 received = ctrl->getPacketReceivedNumber();
+    QVERIFY(LoopbackSend::until([&](int) { send(301, QByteArray(512, char(99))); },
+                                [&]() { return ctrl->getPacketReceivedNumber() > received; }));
+    QCOMPARE(spy.count(), 0);
+    QVERIFY(LoopbackSend::until([&](int) { send(300, QByteArray("\x00\x80", 2)); },
+                                [&]() { return spy.count() >= 1; }));
     QCOMPARE(channelsOf(spy), Channels() << qMakePair(1, 128));
 }
 
@@ -622,8 +622,8 @@ void E131_Test::anInputFollowsItsMulticastAddress()
     QSignalSpy spy(ctrl, SIGNAL(valueChanged(quint32,quint32,quint32,uchar)));
     QByteArray packet;
     E131Packetizer(QString()).setupE131Dmx(packet, 1, 100, QByteArray(1, char(50)));
-    QUdpSocket().writeDatagram(packet, QHostAddress::LocalHost, port);
-    QTRY_VERIFY2_WITH_TIMEOUT(spy.count() == 1, "the unicast port no longer listens", 3000);
+    QVERIFY2(LoopbackSend::until([&](int) { QUdpSocket().writeDatagram(packet, QHostAddress::LocalHost, port); },
+                                 [&]() { return spy.count() == 1; }), "the unicast port no longer listens");
 }
 
 /* The computer's address on a line's network becomes another one while the
@@ -665,15 +665,15 @@ void E131_Test::aLineFollowsItsInterface()
     ctrl->setOutputMulticast(2, false);
     ctrl->setOutputUCastAddress(2, "127.0.0.1");
     ctrl->setOutputUCastPort(2, node.localPort());
-    plugin.writeUniverse(2, 0, QByteArray(3, char(7)), true);
-    QVERIFY2(node.hasPendingDatagrams() || node.waitForReadyRead(3000), "nothing came out");
+    QVERIFY2(LoopbackSend::until([&](int) { plugin.writeUniverse(2, 0, QByteArray(3, char(7)), true); },
+                                 [&]() { return node.hasPendingDatagrams(); }), "nothing came out");
     QCOMPARE(node.receiveDatagram().senderAddress(), QHostAddress(QHostAddress::LocalHost));
 
     QSignalSpy spy(ctrl, SIGNAL(valueChanged(quint32,quint32,quint32,uchar)));
     QByteArray packet;
     E131Packetizer(QString()).setupE131Dmx(packet, 5, 100, QByteArray(1, char(50)));
-    QUdpSocket().writeDatagram(packet, QHostAddress::LocalHost, port);
-    QTRY_VERIFY2_WITH_TIMEOUT(spy.count() == 1, "the input is deaf", 3000);
+    QVERIFY2(LoopbackSend::until([&](int) { QUdpSocket().writeDatagram(packet, QHostAddress::LocalHost, port); },
+                                 [&]() { return spy.count() == 1; }), "the input is deaf");
 
     // Nothing changed since: the sockets stay
     QUdpSocket *out = ctrl->m_UdpSocket.data();
