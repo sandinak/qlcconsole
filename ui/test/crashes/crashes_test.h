@@ -57,6 +57,9 @@ private slots:
      *  each of the New buttons. */
     void aNewFunctionWithAnotherKindsHeadingSelected_data();
     void aNewFunctionWithAnotherKindsHeadingSelected();
+    /** Fixtures ▸ Remap Fixtures…, a cue of the show on a group. */
+    void remapWithACueOnAGroup_data();
+    void remapWithACueOnAGroup();
     /** RGB Matrix editor: no fixture group, then another pattern. */
     void aMatrixWithItsGroupTakenAway();
     /** Build's list of groups is rebuilt once for many new lights. */

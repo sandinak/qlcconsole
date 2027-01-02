@@ -284,6 +284,11 @@ bool EffectScript::parseMeta()
                    << "apiVersion must be >= 1";
         return false;
     }
+    if (m_apiVersion > ApiVersion)
+    {
+        m_error = QStringLiteral("it needs a newer qlcconsole");
+        return false;
+    }
 
     m_name        = jsText(m_script.property("name"));
     m_description = jsText(m_script.property("description"));

@@ -112,6 +112,37 @@ void ScriptWatch_Test::onlyWhatRunsTooLongIsStopped()
     QVERIFY(!stopped);
 }
 
+void ScriptWatch_Test::holdUp(int ms)
+{
+    QThread::msleep(ms);
+}
+
+/* On a busy computer a script waits for its turn more than it runs: a good
+   one goes on after its allowance, one that never ends is stopped still. */
+void ScriptWatch_Test::oneThatIsHeldUpIsNotStopped()
+{
+    QJSEngine engine;
+    QJSEngine::setObjectOwnership(this, QJSEngine::CppOwnership);
+    engine.globalObject().setProperty(QStringLiteral("host"), engine.newQObject(this));
+    QElapsedTimer t;
+    t.start();
+    {
+        // 800 ms, of the 400 a call has here, however long a wait takes: one
+        // of 20 ms can be 50 and more on a slow Mac.
+        const ScriptWatch watch(&engine);
+        const QJSValue end = engine.evaluate(QStringLiteral("var from = Date.now(); while (Date.now() - from < 800) host.holdUp(20); 'end'"));
+        QVERIFY2(!watch.stopped(), qPrintable(QStringLiteral("stopped after %1 ms").arg(t.elapsed())));
+        QCOMPARE(end.toString(), QStringLiteral("end"));
+    }
+    t.restart();
+    {
+        const ScriptWatch watch(&engine);
+        QVERIFY(engine.evaluate(QStringLiteral("while (true) host.holdUp(20)")).isError());
+        QVERIFY(watch.stopped());
+    }
+    QVERIFY2(t.elapsed() >= 1800, qPrintable(QString::number(t.elapsed())));    // five times 400
+}
+
 void ScriptWatch_Test::anEffectThatNeverReadsInIsRefused()
 {
     const QString path = script(QStringLiteral("reads.js"), QStringLiteral("(function() { while (true) {} })()"));

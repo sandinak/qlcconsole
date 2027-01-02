@@ -10,7 +10,7 @@
 */
 (function() {
     var effect = new Object;
-    effect.apiVersion  = 1;
+    effect.apiVersion  = 2;
     effect.name        = "Color Catch";
     effect.description = "Fixed lights take the color of a moving light's beam as it sweeps through them";
     effect.author      = "qlcconsole";
