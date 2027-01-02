@@ -724,19 +724,21 @@ void RGBScript_Test::flyingObjectsAreQuick()
         "   .map(function(v) { return v.toString(16); }).join(' '); })")).call({ algo });
     QCOMPARE(balls.toString(), QStringLiteral("ffc800 0 c86400 c86400 0 c86400 c86400 0"));
 
-    // Each call of Math's is counted, for every place of 10 objects of 40 x 40.
+    // Each call of Math's is counted, for every place of 10 objects of 40 x 40,
+    // all of them whole on the grid: where they start is a matter of chance.
     const QJSValue work = engine.evaluate(QStringLiteral(
         "(function(algo) {"
         " var calls = 0, worst = 0, at = '';"
         " ['abs', 'acos', 'atan', 'cos', 'floor', 'max', 'min', 'round', 'sin', 'sqrt'].forEach(function(name) {"
         "   var was = Math[name]; Math[name] = function(a, b) { calls++; return b === undefined ? was(a) : was(a, b); }; });"
-        " algo.setSize(40); algo.setNumber(10);"
+        " algo.setSize(40); algo.setNumber(10); algo.rgbMap(160, 90, 0xff8040, 0);"
         " var shapes = algo.properties[4].split('values:')[1].split('|')[0].split(',');"
         " if (shapes.length < 20) return 'shapes: ' + shapes.length;"
         " shapes.forEach(function(shape) {"
+        "   algo.obj.forEach(function(one, i) { one.x = 30 + i * 10; one.y = 45; });"
         "   algo.setSelectedAlgo(shape); calls = 0; algo.rgbMap(160, 90, 0xff8040, 1);"
         "   if (calls > worst) { worst = calls; at = shape; } });"
-        " return worst <= 14 * 10 * 42 * 42 ? 'quick' : at + ': ' + worst; })")).call({ algo });
+        " return worst <= 18 * 10 * 42 * 42 ? 'quick' : at + ': ' + worst; })")).call({ algo });
     QCOMPARE(work.toString(), QStringLiteral("quick"));
 }
 
