@@ -227,7 +227,7 @@ void PmjSim_Test::makeShow()
     full->setValue(255);
     doc->addPalette(full);
     ShowTreeController *st = doc->showTree();
-    const quint32 prod = st->addProduction("Macbeth");
+    const quint32 prod = st->addProduction("The Harbour Light");
     m_list = st->addCueList(prod, "Act One", ShowTree::ListMode::NonTracking);
     QList<quint32> cues;
     for (const char *name : { "Opening", "Ballad", "Finale" })

@@ -169,10 +169,10 @@ void RunTabStable_Test::makeShow()
     full->setValue(255);
     doc->addPalette(full);
     ShowTreeController *st = doc->showTree();
-    m_production = st->addProduction("Macbeth");
+    m_production = st->addProduction("The Harbour Light");
     m_list = st->addCueList(m_production, "Act One", ShowTree::ListMode::NonTracking);
     QList<quint32> cues;
-    for (const char *name : { "Thunder", "Witches", "Heath", "Castle" })
+    for (const char *name : { "Storm", "Boats", "Quay", "Lamp Room" })
         cues << st->addCue(m_list, int(cues.size()) - 1, QString::fromUtf8(name));
     ShowTree::Target t;
     t.fixtures = dimmers;
@@ -229,7 +229,7 @@ QList<RunTabStable_Test::Message> RunTabStable_Test::messages()
     out << Message{ QStringLiteral("crash-offer"),
                     [rt]() {
                         rt->m_resumeText->setText(QStringLiteral("The show stopped unexpectedly at 21:14: Act One "
-                                                                 "was on cue 3 Heath."));
+                                                                 "was on cue 3 Quay."));
                         rt->m_resumeLoad->show();
                         rt->m_resumeBar->show();
                     },

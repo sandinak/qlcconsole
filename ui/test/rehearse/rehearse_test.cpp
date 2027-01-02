@@ -51,7 +51,7 @@
 
 using namespace ShowTree;
 
-static const QStringList kNames = { "House to half", "Witch Appears", "Lightning" };
+static const QStringList kNames = { "House to half", "Lamp Goes Out", "Lightning" };
 static const QList<int> kTimes = { 4000, 9000, 15000 };
 
 void Rehearse_Test::initTestCase()
@@ -73,7 +73,7 @@ void Rehearse_Test::init()
     });
 
     m_show = new Show(m_doc);
-    m_show->setName("Macbeth Act 1");
+    m_show->setName("The Harbour Light Act 1");
     m_doc->addFunction(m_show);
     Track *music = new Track();
     music->setName("Music");
@@ -82,7 +82,7 @@ void Rehearse_Test::init()
     m_cuesTrack->setName("Cues");
     m_show->addTrack(m_cuesTrack);
 
-    m_prod = m_doc->showTree()->addProduction("Macbeth");
+    m_prod = m_doc->showTree()->addProduction("The Harbour Light");
     m_manager = new ShowManager(nullptr, m_doc);
     m_manager->updateShowsCombo();
     QCOMPARE(m_manager->m_show, m_show);
@@ -160,7 +160,7 @@ void Rehearse_Test::theCallsAreTheClipsCues()
 
     const QList<Rehearsal::Call> calls = Rehearsal::callsOf(m_doc, m_show);
     QCOMPARE(calls.count(), 3);
-    QCOMPARE(calls.at(0).name, QString("Witch Appears"));
+    QCOMPARE(calls.at(0).name, QString("Lamp Goes Out"));
     QCOMPARE(calls.at(0).ms, 9000);
     QCOMPARE(calls.at(1).name, QString("House to half"));
     QCOMPARE(calls.at(1).ms, 12000);
@@ -168,7 +168,7 @@ void Rehearse_Test::theCallsAreTheClipsCues()
     QCOMPARE(calls.at(0).chaser, chaserOf(list));
     QCOMPARE(calls.at(0).listName, QString("Act 1"));
     QCOMPARE(calls.at(0).number, st->cueNumber(*st->cueList(list), 1));
-    QCOMPARE(Rehearsal::standbyText(calls.at(0)), QString("Standby %1 Witch Appears").arg(calls.at(0).number));
+    QCOMPARE(Rehearsal::standbyText(calls.at(0)), QString("Standby %1 Lamp Goes Out").arg(calls.at(0).number));
     QCOMPARE(Rehearsal::goText(calls.at(0)), QString("GO %1").arg(calls.at(0).number));
 
     // A track filter (the seam for Train tracks, Q444 B) picks the tracks.
@@ -411,10 +411,10 @@ void Rehearse_Test::theReportPerStudent()
 
     const QString text = r.reportText();
     QVERIFY2(text.contains("Student: Sam O'Neil"), qPrintable(text));
-    QVERIFY(text.contains("Show: Macbeth Act 1"));
+    QVERIFY(text.contains("Show: The Harbour Light Act 1"));
     QVERIFY(text.contains("Cue list: Act 1"));
     QVERIFY(text.contains("On time 1 · Early 0 · Late 1 · Missed 1"));
-    QVERIFY(text.contains("Witch Appears\t0:09.0\tLate (+0.9 s)"));
+    QVERIFY(text.contains("Lamp Goes Out\t0:09.0\tLate (+0.9 s)"));
     QVERIFY(text.contains("Lightning\t0:15.0\tMissed"));
 
     const QString csv = r.reportCsv();
@@ -426,7 +426,7 @@ void Rehearse_Test::theReportPerStudent()
     RehearseReportDialog dlg(&r);
     QCOMPARE(dlg.table()->rowCount(), 3);
     QCOMPARE(dlg.table()->item(1, 3)->text(), QString("Late (+0.9 s)"));
-    QCOMPARE(dlg.suggestedFileName(), QString("Rehearse-Sam O'Neil-Macbeth Act 1.csv"));
+    QCOMPARE(dlg.suggestedFileName(), QString("Rehearse-Sam O'Neil-The Harbour Light Act 1.csv"));
     QTemporaryDir dir;
     const QString path = QDir(dir.path()).filePath(dlg.suggestedFileName());
     QVERIFY(dlg.saveCsv(path));
@@ -813,7 +813,7 @@ void Rehearse_Test::shots()
     st->setNumbering(m_prod, Numbering::ShowPartIteration);
     const quint32 list = st->addCueList(m_prod, "Act 1");
     const QStringList numbers = { "1.0.1", "1.0.2", "2.0.1", "2.0.2", "3.0.1", "3.0.2" };
-    const QStringList names = { "House to half", "Preset", "Thunder", "Witches enter", "Witch Appears",
+    const QStringList names = { "House to half", "Preset", "Storm Rises", "Boats Come In", "Lamp Goes Out",
                                 "Blackout" };
     const QList<int> times = { 2000, 5000, 9000, 13500, 19000, 26000 };
     for (int i = 0; i < numbers.count(); ++i)
