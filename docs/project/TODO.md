@@ -274,6 +274,15 @@ a depth line before it is built.
     maker's extra records matter, and name the desks in **File ▸ Import**.
     When it ships, the site's Coming from Eos page drops its untested route
     through the Eos software ("Older ETC and Strand desks").
+13. **Import a show from QLab** (planned 2027-01-02,
+    docs/design/FREE_TOOL_IMPORT.md, which also ranks the other free tools;
+    ROI: free QLab can't send Network, MIDI or Timecode cues, so bringing
+    the show over is how its users get lights on it; depth: Simple, one row
+    in **File ▸ Import**). Step 1: the cue lists with their numbers, names
+    and notes, and each song on the Timeline, read from the `.qlab5` or
+    `.qlab4` file with no QLab needed. Step 2, the light levels, waits for a
+    real workspace that has some. To scope first: a real workspace to test
+    with.
 
 Ruled out by the owner, 2026-12-24: **Unreal Engine**, built in or as a
 companion. The Rig Overview is good enough for what the app is for.

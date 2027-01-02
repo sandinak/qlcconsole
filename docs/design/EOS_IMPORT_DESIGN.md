@@ -121,7 +121,7 @@ format-dispatching open (`.qxw`/`.qlcc` to the workspace import, `.asc` to
 this wizard, `.qxfl` to the fixtures list). The entries come from one table,
 `App::importSources()` (key, section, label, filters, extensions, handler).
 
-**Next source: QLab.** A QLab workspace's cue lists into the Show Tree
+**Next source: QLab** (planned in FREE_TOOL_IMPORT.md). A QLab workspace's cue lists into the Show Tree
 would follow this wizard's pattern -- a reader into a scratch Doc plus
 the cue-list mapping, a wizard for what needs a decision, then
 `ImportSelectionDialog` and the merge -- and appear as one more

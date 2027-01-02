@@ -103,7 +103,7 @@ and the user guide disagree, the user guide describes the app as it is.
 | [Show control](design/SHOW_CONTROL_DESIGN.md) · [Playback timing](design/PLAYBACK_TIMING_DESIGN.md) | QLab and timecode; fades, holds and follows |
 | [Line targets](design/LINE_TARGET_DESIGN.md) · [Spread and speed](design/SPEED_SPREAD_DESIGN.md) · [Positions](design/POSITION_ARCH.md) | Aiming and effect spread |
 | [Effects](design/EFFECTPRESET_DESIGN.md) · [Effect lifecycle](design/EFFECT_LIFECYCLE_DESIGN.md) | Generators, bundles and looks |
-| [Eos import](design/EOS_IMPORT_DESIGN.md) · [Shows that carry their definitions](design/SHOW_EMBEDDING_DESIGN.md) · [Show lifecycle](design/SHOW_LIFECYCLE_DESIGN.md) | Bringing shows in, and keeping them whole |
+| [Eos import](design/EOS_IMPORT_DESIGN.md) · [QLab and other free tools](design/FREE_TOOL_IMPORT.md) · [Shows that carry their definitions](design/SHOW_EMBEDDING_DESIGN.md) · [Show lifecycle](design/SHOW_LIFECYCLE_DESIGN.md) | Bringing shows in, and keeping them whole |
 | [Network and cabling](design/NETWORK_CABLING_DESIGN.md) · [Fixture Manager](design/FIXTUREMANAGER_MODERNIZE_DESIGN.md) · [Fixture Studio](design/FIXTURESTUDIO_DESIGN.md) | The rig network, patching and groups |
 | [Control surfaces](design/CONTROL_SURFACE_DESIGN.md) · [Control Map](dev/CONTROLMAP.md) | PMJ, Xbox and MIDI mapping |
 | [Show Tree kickoff](design/SHOW_TREE_KICKOFF.md) | The Show Tree's planning start |
