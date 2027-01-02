@@ -541,6 +541,7 @@ the layer's level like any other.
 | **Lightning** | Random storm flashes across the rig |
 | **Lightning Spread** | Lightning from the look's Aim target: one blast out in every direction that flickers out, or a static generator's arcs crawling out from the centre |
 | **Ring** | A ring of light runs out across the lights from a person, or in to them (see [Ring](#ring)). **Stomp** and **Heartbeat** are Ring ready set |
+| **Shadow** | A person's shadow on the cyc, as tall as you say, and the mark to stand on for it (see [Shadow](#shadow)) |
 | **Sparkle** | Random fixtures flash and fade like stars |
 | **Spotlight Chase** | A hot spot chases across the rig, with a dimmer trail |
 | **Wave** | A travelling sine wave across the fixtures |
@@ -667,6 +668,62 @@ What counts:
 
 The Grand Master, Blackout, the layer's fader and STOP ALL work as they do
 on any effect.
+
+### Shadow
+
+**Shadow** throws a person's shadow on the cyc behind them, as tall as you
+ask for. You say how tall; the layer picks the light that throws it, puts the
+others out, and gives the mark to stand on.
+
+![A person in front of one light on the floor, their shadow 16 feet high on the cyc behind them, with a taped cross where they stand and a dashed line from the light over their head to the top of the shadow](../images/effects-shadow.png)
+
+1. Put a few pars on the floor, downstage of the person and pointing up the
+   cyc, on one layer, with a Colour and a Dimmer.
+2. Add **Shadow** to the layer and set **Shadow Height**.
+3. Pick who on the **Person** row. **Mark** says where they have to stand,
+   which light throws it, how far they are from it, and how tall the shadow is
+   where they stand now.
+4. Click **Move … There** and they stand on it from this cue on; or drag them
+   on the plot and watch the number.
+
+Nearer to the light is a taller shadow, nearer to the cyc a shorter one. The
+app picks the light that asks for the least walking.
+
+| Setting | Does |
+|---|---|
+| **What** | **One Giant**: one light, one shadow. **In Colour**: three lights side by side share the layer's colour, one its red, one its green, one its blue. Where the person blocks one of them the other two show, so in white light the shadows are cyan, magenta and yellow. It takes lights that mix colours, at least 1' (30 cm) apart |
+| **Shadow Height** | From the stage deck to the top of the head's shadow, 16' (4.88 m) to start with |
+
+Under **More Effect Settings**:
+
+| Setting | Does |
+|---|---|
+| **Other Lights** | What the lights that don't throw it keep, of the layer's level (0%) |
+
+What counts:
+
+- **It goes by the [plot](lighting-studio.md)**: the lights, the cyc and the
+  person have to stand on it where they really do. The shadow falls on the
+  first cyc, wall or drape behind the person, a closed curtain too. With none
+  there is no mark to work out, and the row says so.
+- **A light on the floor.** A light over the person's head can only throw a
+  shadow shorter than they are, on the wall or the floor. The row says when
+  that is all the layer has.
+- **Point the light at the person's head.** When the head would be over the
+  top of the beam, the row says how far to tilt it up.
+- **Taller than the cyc** is played as you ask; the row says the head runs off
+  the top.
+- **Turn off what else washes the cyc**, or the shadow is lost in it.
+- **Someone who walks takes the shadow with them.** The light stays the one
+  the cue started with, so the shadow grows as they come nearer to it.
+- Moving lights, bars and strips never throw it, and are left as they are or,
+  for a bar on the layer, put out with the rest. **Lasers, flames, hazers and
+  curtains never take part.**
+
+While it plays, the [Rig Overview](lighting-studio.md) shows the shadow on
+the cyc, and in Design the mark, the line from the light and the height, there
+and on the plot. It never goes brighter than the layer's Dimmer, and fades in
+and out with its cue.
 
 ### Fire Spread
 

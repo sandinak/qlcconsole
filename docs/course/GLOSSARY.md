@@ -196,6 +196,7 @@ brackets.
 | **Hot spot** | The brightest part of a beam, usually its centre. "Hot spot on me": the centre of the beam on the designer's face. [3.6] |
 | **Home** | Where a moving light points with no position given: pan and tilt at the middle of their travel. [3.6] |
 | **Spot down / flood out** | Make a beam narrower / wider (its zoom). [3.6] |
+| **Shadow** | An effect that throws a performer's shadow on the cyc as tall as you say: it picks the light on the floor that throws it and gives the mark to stand on. In Colour, three lights throw three shadows in the other two lights' colours. [2.5] |
 | **Sharp / soft** | A crisp / blurred edge on a beam (the focus of its lens). [3.6] |
 | **Correction** | How far a light is off in one room (pan and tilt, in degrees), kept so the cues still land on their marks. [3.6] |
 | **Venue** | One room the show plays in. Its corrections, truss heights, target positions, house rig and outputs are kept in a file beside the show (`Show.venues.xml`), never in the show. The footer's venue chip says which is applied (**Venue: Classroom**). [3.6] |

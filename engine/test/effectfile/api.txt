@@ -89,3 +89,5 @@
 2 tag.floor
 2 tag.laser
 2 tag.strobe
+3 effect.shadow
+3 inputs._shadow

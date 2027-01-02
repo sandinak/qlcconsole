@@ -1308,6 +1308,14 @@ layer's lights that can't point: **Runs on** says how many, and that the
 rest are what they catch. With **Catches: A Person** a **Person** row says
 who (the layer's Aim target; *Nobody* until you pick one).
 
+**Shadow** ([what it does](effects.md#shadow)) has a **Person** row too, and
+under it **Mark**: where that person has to stand for a shadow that tall, how
+far that is from the light that throws it, and how tall it is where they stand
+in this cue now. It follows the **Shadow Height** slider and a drag on the
+plot. **Move … There** puts them on the mark from this cue on, as a move of
+theirs in the cue ([Blocking](stage-targets.md)); in a show without Blocking it
+moves them for every cue. One Undo either way.
+
 **An effect on the cue is one effect across its layers.** Drop it on the
 cue (or `cue look effect Sinelon`): a Sinelon runs across the stage as one,
 over every layer of the cue's own, laid out by where the fixtures stand.

@@ -2247,6 +2247,8 @@ private:
     QList<QRectF> m_pickPlaces;
     /** The rings round the counts that hide picked lights, and the names. */
     void drawPickMarks(QPainter *painter);
+    /** Where to stand for the Shadows that play, in Design (figureshadow.h). */
+    void drawShadowMarks(QPainter *painter);
     bool picksMarked() const;
 
     /** The lights the plot's own selection takes in: the selected ones and,

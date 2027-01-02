@@ -122,6 +122,7 @@
 #include "linespread.h"
 #include "effectdesigner.h"
 #include "effectrows.h"
+#include "shadowcast.h"
 #include "effecttyped.h"
 #include "effectparamslider.h"
 #include "effectorigin.h"
@@ -4316,6 +4317,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
             const QString sig = movesSignature();
             if (sig != m_movesSig)
                 buildTree();
+            refreshShadowMarks();       // they go by where people stand
         });
         connect(m_doc->monitorProperties(), &MonitorProperties::stageTargetsChanged, moveTimer,
                 [moveTimer]() { moveTimer->start(); });
@@ -7702,7 +7704,8 @@ void ShowTreeView::showCuePage(const CueList &list, int index)
             {
                 const QLCPalette *fx = EffectRows::effectPalette(m_doc, l);
                 line += tr(" — runs on %1").arg(EffectRows::runsOnText(
-                    m_doc, l.key, on, fx != nullptr ? EffectOrigin::scriptFixtureTypes(fx->scriptPath()) : QStringList()));
+                    m_doc, l.key, on, fx != nullptr ? EffectOrigin::scriptFixtureTypes(fx->scriptPath()) : QStringList(),
+                    fx != nullptr && EffectOrigin::scriptThrowsShadow(fx->scriptPath())));
             }
         }
         looks << line;
@@ -9360,6 +9363,11 @@ int ShowTreeView::addEffectRows(int row, quint32 cueId, quint32 layerId, const T
             const QString shown = r.id == QLatin1String("scope")
                                   ? (effectScope(fxId) == EffectRows::Everywhere ? tr("Everywhere") : tr("This cue"))
                                   : r.text;
+            if (r.id == QLatin1String("mark"))
+            {
+                cells.mark = control;
+                cells.text = int(m_rowText.count());
+            }
             m_rowText << QStringLiteral("%1 | %2 | %3").arg(r.label, shown,
                                                             r.id == QLatin1String("scope") ? r.text : r.origin);
             ++row;
@@ -9439,9 +9447,11 @@ int ShowTreeView::addEffectRows(int row, quint32 cueId, quint32 layerId, const T
                             slotTreeChanged();
                         }
                     },
-                    [shownAt, def](double d) {
+                    [this, shownAt, def, key](double d) {
                         if (shownAt != nullptr)
                             shownAt->setText(EffectRows::valueText(def, d));
+                        if (def.name == ShadowCast::heightKey())
+                            liveShadowMark(key, d);
                     }, m_rowsHost);
                 // Before the first change: the palette it plays on -- a copy
                 // for this cue when the change is this cue's only.
@@ -9556,8 +9566,9 @@ bool ShowTreeView::refreshEffectRows(const QList<quint32> &palettes)
                 if (a.id != z.id || a.editable != z.editable || a.inactive.isEmpty() != z.inactive.isEmpty())
                     return false;
                 // The rest (what it runs on, its colours, its fork) has no
-                // value a fader moves: changed, it is another page.
-                if (!a.editable && (a.text != z.text || a.origin != z.origin || a.tip != z.tip
+                // value a fader moves: changed, it is another page. But a
+                // Shadow's mark, which goes by how tall it is.
+                if (!a.editable && a.id != QLatin1String("mark") && (a.text != z.text || a.origin != z.origin || a.tip != z.tip
                                     || a.palettes != z.palettes))
                     return false;
             }
@@ -9576,6 +9587,13 @@ bool ShowTreeView::refreshEffectRows(const QList<quint32> &palettes)
             if (r.editable && r.def.tune && qAbs(r.value - double(r.def.defaultValue)) > 1e-6)
                 ++set;
             const EffectRowWidgets &w = block.widgets.at(i);
+            if (!w.mark.isNull())
+            {
+                showShadowMark(w.mark, r, block.cueId);
+                if (w.text >= 0 && w.text < m_rowText.count())
+                    m_rowText[w.text] = QStringLiteral("%1 | %2 | %3").arg(r.label, r.text, r.origin);
+                continue;
+            }
             if (!r.editable || w.value.isNull()
                 || (r.value == was.value && r.text == was.text && r.origin == was.origin && r.tip == was.tip
                     && r.inactive == was.inactive))
@@ -9802,7 +9820,99 @@ QWidget *ShowTreeView::effectRowControl(const EffectRows::Row &r, quint32 cueId,
         h->addStretch(1);
         return cell;
     }
+    if (r.id == QLatin1String("mark"))
+    {
+        /* Where Shadow's person has to stand, in words, and the way there. */
+        QWidget *cell = new QWidget(m_rowsHost);
+        QVBoxLayout *v = new QVBoxLayout(cell);
+        v->setContentsMargins(0, 0, 0, 0);
+        QLabel *say = new QLabel(cell);
+        say->setObjectName(QStringLiteral("stEffectMark:%1").arg(key));
+        say->setTextFormat(Qt::PlainText);
+        say->setWordWrap(true);
+        v->addWidget(say);
+        QPushButton *move = new QPushButton(cell);
+        move->setObjectName(QStringLiteral("stEffectMarkMove:%1").arg(key));
+        connect(move, &QPushButton::clicked, this, [this, cueId, move]() {
+            const quint32 tid = move->property("target").value<quint32>();
+            const QVector3D at = move->property("mark").value<QVector3D>();
+            // The button goes with the move: not the next one along gets the keyboard.
+            if (move->hasFocus())
+                m_tree->setFocus(Qt::OtherFocusReason);
+            // after the click: the move rebuilds these rows
+            QTimer::singleShot(0, this, [this, cueId, tid, at]() { moveOntoMark(cueId, tid, at); });
+        });
+        v->addWidget(move, 0, Qt::AlignLeft);
+        showShadowMark(cell, r, cueId);
+        return cell;
+    }
     return nullptr;
+}
+
+void ShowTreeView::showShadowMark(QWidget *mark, const EffectRows::Row &r, quint32 cueId)
+{
+    if (QLabel *say = mark->findChild<QLabel *>())
+    {
+        say->setText(r.text);
+        say->setToolTip(r.tip);
+    }
+    QPushButton *move = mark->findChild<QPushButton *>();
+    if (move == nullptr)
+        return;
+    const StageTarget *t = m_doc->monitorProperties()->stageTarget(r.targetId);
+    const QString who = t == nullptr ? QString() : t->name();
+    // Not there when there is nobody to move, or nowhere to move them.
+    move->setVisible(r.canMove);
+    move->setText(tr("Move %1 There").arg(move->fontMetrics().elidedText(who, Qt::ElideRight, 160))
+                  .replace(QLatin1Char('&'), QLatin1String("&&")));
+    move->setProperty("target", QVariant::fromValue(r.targetId));
+    move->setProperty("mark", QVariant::fromValue(r.mark));
+    move->setToolTip(movesInCue(cueId)
+                     ? tr("Puts %1 on the mark from this cue on, as a drag of theirs in this cue would. One undo step.").arg(who)
+                     : tr("Puts %1 on the mark. This show doesn't use Blocking, so they stand there in every cue. "
+                          "One undo step.").arg(who));
+}
+
+void ShowTreeView::liveShadowMark(const QString &key, double heightCm)
+{
+    for (const EffectBlock &block : std::as_const(m_effectBlocks))
+        if (block.key == key)
+        {
+            int what = 0;
+            for (int i = 0; i < block.rows.count(); ++i)
+            {
+                if (block.rows.at(i).id == ShadowCast::whatKey())
+                    what = int(std::lround(block.rows.at(i).value));
+                if (!block.widgets.at(i).mark.isNull())
+                    showShadowMark(block.widgets.at(i).mark,
+                                   EffectRows::shadowMark(m_doc, block.layer, block.span, block.cueId, what, heightCm),
+                                   block.cueId);
+            }
+        }
+}
+
+void ShowTreeView::refreshShadowMarks()
+{
+    if (m_inspectorUpdating || m_holdEffectRows || m_pages->currentWidget() != m_layerPage)
+        return;
+    QList<quint32> shadows;
+    for (const EffectBlock &block : std::as_const(m_effectBlocks))
+        for (const EffectRowWidgets &w : block.widgets)
+            if (!w.mark.isNull() && !shadows.contains(block.palette))
+                shadows << block.palette;
+    if (!shadows.isEmpty() && !refreshEffectRows(shadows))
+        updateInspector();
+}
+
+bool ShowTreeView::movesInCue(quint32 cueId) const
+{
+    return ShowFeatures::isOn(ShowFeatures::Blocking)
+           || m_st->cueBlocking(cueId) != MonitorProperties::defaultBlocking();
+}
+
+bool ShowTreeView::moveOntoMark(quint32 cueId, quint32 targetId, const QVector3D &mark)
+{
+    return movesInCue(cueId) ? m_st->moveTargetTo(cueId, targetId, mark) : m_st->moveTargetHome(targetId, mark);
 }
 
 void ShowTreeView::showRunsMenu(const QList<quint32> &palettes, QWidget *anchor)

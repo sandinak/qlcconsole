@@ -761,6 +761,8 @@ void EffectInstance::runTick()
     QJSValue inputs   = buildInputsObject();
     if (m_script.wantsCaught())
         addCaught(inputs, cells);
+    if (m_script.wantsShadow())
+        addShadow(inputs, cells);
     /* Whole cycles with the host's spread: each head waits at the floor,
        then plays its cycles floor to floor and holds there (phaseFull =
        _time × rate + phase is then the run's start plus the head's own
@@ -1998,24 +2000,30 @@ EffectInstance::effectiveCells(int &gridCols, int &gridRows) const
     return m_looseCells;
 }
 
-bool EffectInstance::aimCentre(QVector3D *centre) const
+const StageTarget *EffectInstance::aimTarget() const
 {
     const MonitorProperties *mp = m_doc->monitorProperties();
     Scene *sc = qobject_cast<Scene*>(m_doc->function(m_sceneId));
     if (mp == nullptr || sc == nullptr)
-        return false;
+        return nullptr;
     for (quint32 spid : sc->runtimePalettes())
     {
         QLCPalette *ap = m_doc->palette(spid);
         if (ap == nullptr || ap->type() != QLCPalette::Aim)
             continue;
-        if (StageTarget *st = mp->stageTarget(ap->stageTargetId()))
-        {
-            *centre = mp->targetPosition(st);   // where it stands in this blocking
-            return true;                // first Aim look wins, as for Stage Shape
-        }
+        if (const StageTarget *st = mp->stageTarget(ap->stageTargetId()))
+            return st;                  // first Aim look wins, as for Stage Shape
     }
-    return false;
+    return nullptr;
+}
+
+bool EffectInstance::aimCentre(QVector3D *centre) const
+{
+    const StageTarget *st = aimTarget();
+    if (st == nullptr)
+        return false;
+    *centre = m_doc->monitorProperties()->targetPosition(st);   // where it stands in this blocking
+    return true;
 }
 
 QList<EffectInstance::SpreadDot> EffectInstance::spreadPreview(QPointF *centre, bool *hasCentre) const
@@ -3137,6 +3145,117 @@ void EffectInstance::addCaught(QJSValue &inputs, const QList<EffectCell> &cells)
     inputs.setProperty("_caught", m_script.engine()->toScriptValue(out));
 }
 
+/** One for every plan of every Shadow. Main thread. */
+static quint32 nextShadowStamp()
+{
+    static quint32 last = 0;
+    return ++last;
+}
+
+/* Which lights throw the shadow (ShadowCast), and in which parts of the
+   layer's colour. Once picked they are kept: a person who walks, or is flown
+   by a follow spot, makes the shadow grow, and never changes the light it
+   comes from. Picked again when the settings, the layer's lights or where the
+   show has the person stand change. */
+void EffectInstance::planShadow(const QList<EffectCell> &cells)
+{
+    const MonitorProperties *mp = m_doc->monitorProperties();
+    if (mp == nullptr)
+        return;
+    const int what = int(m_paramValues.value(ShadowCast::whatKey(), 0.0) + 0.5);
+    const float height = float(m_paramValues.value(ShadowCast::heightKey(), 0.0) / 100.0);
+    const StageTarget *who = aimTarget();
+    if (!m_shadowPlanned)
+        m_shadowBlocking = mp->currentBlocking();
+    const quint32 target = who != nullptr ? who->id() : UINT_MAX;
+    const QVector3D place = who != nullptr ? who->recordedIn(m_shadowBlocking) : mp->stageCentre();
+    const ShadowCast::Person person = ShadowCast::personAt(mp, who);
+    bool fresh = !m_shadowPlanned || what != m_shadowWhat || height != m_shadowHeight || target != m_shadowTarget
+                 || place != m_shadowPlace || person.tall != m_shadowTall;
+
+    // The rig and what stands on the stage: a few times a second is enough.
+    const qint64 now = ShowClock::nowMs();
+    if (!fresh && qAbs(now - m_shadowLookedMs) < 200)
+        return;
+    m_shadowLookedMs = now;
+    QList<quint32> lights;
+    QSet<quint32> seen;
+    size_t rig = 0;
+    for (const EffectCell &c : cells)
+    {
+        if (seen.contains(c.fixtureId))
+            continue;
+        seen.insert(c.fixtureId);
+        lights << c.fixtureId;
+        const QVector3D at = mp->fixtureRigPosition(c.fixtureId);
+        const FixtureRigProps rp = mp->fixtureRigProps(c.fixtureId);
+        QVector3D aim;
+        rp.fixedAimDirection(aim);
+        rig = qHashMulti(rig, c.fixtureId, at.x(), at.y(), at.z(), aim.x(), aim.y(), aim.z(),
+                         rp.studioFaceChosen, rp.studioMount, rp.studioTilt);
+    }
+    const BeamOcclusion::ModelPtr model = mp->occlusionModel(m_doc);
+    const quint64 sight = model.isNull() ? 0 : model->signature();
+    fresh = fresh || lights != m_shadowOf || quint64(rig) != m_shadowRig;
+    if (!fresh && sight == m_shadowSight)
+        return;
+
+    const ShadowCast cast(m_doc);
+    if (!fresh && m_shadowPlan.there())
+    {
+        // Only the stage moved (a curtain): the same lights, while they can.
+        QList<quint32> kept;
+        for (const ShadowCast::Light &l : std::as_const(m_shadowPlan.lights))
+            kept << l.fixture;
+        const ShadowCast::Plan again = cast.plan(kept, what, height, person);
+        if (again.there() && again.lights.size() == m_shadowPlan.lights.size())
+        {
+            m_shadowPlan = again;
+            m_shadowSight = sight;
+            m_shadowStamp = nextShadowStamp();
+            return;
+        }
+    }
+    m_shadowPlan = cast.plan(lights, what, height, person);
+    m_shadowPlanned = true;
+    m_shadowStamp = nextShadowStamp();
+    m_shadowOf = lights;
+    m_shadowRig = quint64(rig);
+    m_shadowSight = sight;
+    m_shadowWhat = what;
+    m_shadowHeight = height;
+    m_shadowTarget = target;
+    m_shadowPlace = place;
+    m_shadowTall = person.tall;
+}
+
+/* "_shadow": a Float32Array's bytes, one number a head in the order of the
+   fixtures: 0 dark, 7 all of the layer's colour, else its red (1), green (2)
+   and blue (4) parts, added. With no light that can throw a shadow, 7 for
+   all: the layer is left as it is. */
+void EffectInstance::addShadow(QJSValue &inputs, const QList<EffectCell> &cells)
+{
+    planShadow(cells);
+    QByteArray out(cells.size() * qsizetype(sizeof(float)), '\0');
+    float *v = reinterpret_cast<float *>(out.data());
+    for (const EffectCell &c : cells)
+        *v++ = float(m_shadowPlan.lights.isEmpty() ? int(ShadowCast::All) : m_shadowPlan.partOf(c.fixtureId));
+    inputs.setProperty("_shadow", m_script.engine()->toScriptValue(out));
+}
+
+bool EffectInstance::shadow(Shadow &out) const
+{
+    if (!m_shadowPlanned)
+        return false;
+    out.palette = m_effectPaletteId;
+    out.scenes = sceneIds();
+    out.target = m_shadowTarget;
+    out.height = m_shadowHeight;
+    out.what = m_shadowWhat;
+    out.plan = m_shadowPlan;
+    return true;
+}
+
 QJSValue EffectInstance::buildInputsObject() const
 {
     QJSValue obj = m_script.engine()->newObject();
@@ -4072,9 +4191,9 @@ EffectInstance::parseIntents(const QJSValue &intents,
                 put(IntentKey::B, qRound(c.blue() * lv));
                 anyKey = true;
             }
-            /* Catch's answer is a share of the light's level: of the
+            /* Catch's answer (and Shadow's) is a share of the light's level: of the
                effect's own Dimmer too. */
-            if (own->dimmer >= 0.0 && m_script.wantsCaught()
+            if (own->dimmer >= 0.0 && m_script.givesShare()
                 && (said[IntentKey::Dimmer].set || said[IntentKey::Level].set))
             {
                 const int place = said[IntentKey::Dimmer].set ? IntentKey::Dimmer : IntentKey::Level;
@@ -4246,12 +4365,12 @@ EffectInstance::parseIntents(const QJSValue &intents,
         // (HTP could only push it up).  Per-fixture phase (script `spread`) makes
         // fixtures flicker independently rather than in unison.
         const IntentValue &dimVal = iv(IntentKey::Dimmer);
-        /* Catch's is a share of whatever level the light has, as "level" is:
+        /* Catch's (and Shadow's) is a share of whatever level the light has, as "level" is:
            it fades with its cue by itself (depthOfShare()). Where the look
            sets that level, and it can be read there (see "level" below);
            else a dimmer like any other's. */
         auto ofItsLevel = [this, fxi, fid](quint32 c) {
-            if (!m_script.wantsCaught() || !hasSceneBaseValue(fid, c))
+            if (!m_script.givesShare() || !hasSceneBaseValue(fid, c))
                 return false;
             const QLCChannel *ch = fxi->channel(c);
             return fxi->forcedHTPChannels().contains(int(c))

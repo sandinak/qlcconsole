@@ -1613,8 +1613,24 @@ private:
      *  the new values where they are, the page is not rebuilt. False when
      *  that isn't enough (another page, a row that comes, goes or greys). */
     bool refreshEffectRows(const QList<quint32> &palettes);
+    /** Shadow's Mark row, as @a r says it, in the control @a mark made by
+     *  effectRowControl() for cue @a cueId: its words, and whether anybody
+     *  can be moved. */
+    void showShadowMark(QWidget *mark, const EffectRows::Row &r, quint32 cueId);
+    /** Its mark for a shadow @a heightCm high, while the Shadow Height
+     *  slider of effect @a key still moves. */
+    void liveShadowMark(const QString &key, double heightCm);
+    /** Somebody moved on the plot: the marks on the page go by it. */
+    void refreshShadowMarks();
+    /** Whether Shadow's Move ... There moves somebody in cue @a cueId only,
+     *  not at home: not in a show with no Blocking, where a move of one cue
+     *  would have no row, button or set to see or undo it by. */
+    bool movesInCue(quint32 cueId) const;
+    /** Shadow's Move ... There: target @a targetId onto the mark in cue
+     *  @a cueId, else its home (movesInCue()). One undo step. */
+    bool moveOntoMark(quint32 cueId, quint32 targetId, const QVector3D &mark);
     /** The widget an effect row of kind scope / fork / Front and Behind /
-     *  Starts from shows in its value column (null: a plain row). */
+     *  Starts from / Mark shows in its value column (null: a plain row). */
     QWidget *effectRowControl(const EffectRows::Row &r, quint32 cueId, quint32 layerId,
                               const ShowTree::Target &target, const QString &key);
     /** Where a change to effect palette @a paletteId on the layer page goes
@@ -2052,6 +2068,7 @@ private:
         QPointer<QLabel> value;
         QPointer<QWidget> live;         //!< the slider or the list
         QPointer<QToolButton> more;
+        QPointer<QWidget> mark;         //!< Shadow's Mark: its words and Move ... There
         int text = -1;                  //!< its line in m_rowText
     };
     struct EffectBlock

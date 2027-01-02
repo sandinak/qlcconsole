@@ -18,6 +18,7 @@
 #include "qlcfixturemode.h"
 #include "qlcchannel.h"
 #include "effectfit.h"
+#include "effectorigin.h"
 #include "effectscriptcache.h"
 #include "fixture.h"
 #include "doc.h"
@@ -147,6 +148,7 @@ EffectFit::Need EffectFit::scriptNeed(const QStringList &fixtureTypes, const QSt
        per file version. */
     struct Intents { qint64 stamp = -1; bool gobo = false; bool beam = false; };
     static QHash<QString, Intents> cache;
+    n.shadow = EffectOrigin::scriptThrowsShadow(scriptPath);
     if (!scriptPath.isEmpty())
     {
         const QFileInfo fi(scriptPath);
@@ -256,6 +258,8 @@ EffectFit::Result EffectFit::fit(const Need &need, const Targets &targets)
         r.why = tr("Needs a gobo wheel; none of these fixtures has one");
     else if (need.beam)
         r.why = tr("Needs zoom, iris or focus; none of these fixtures has one");
+    else if (need.shadow)
+        r.why = tr("Needs a light that cannot point (a par or an uplight on the floor): it throws the shadow");
     else if (need.types.contains(QLatin1String("fixed")))
         r.why = need.types.size() > 1
                 ? tr("Needs a light with colour that cannot point (a par, an uplight, a step bar): "

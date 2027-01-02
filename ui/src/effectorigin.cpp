@@ -39,6 +39,7 @@ struct Defs
     bool fromTarget = false;
     bool runsBySteps = false;
     bool catches = false;
+    bool shadow = false;
 };
 
 const Defs &defsFor(const QString &path)
@@ -60,6 +61,7 @@ const Defs &defsFor(const QString &path)
         d.fromTarget = s.startsFromPoint();
         d.colourNames = s.colourNames();
         d.catches = s.wantsCaught();
+        d.shadow = s.wantsShadow();
         d.runsBySteps = !s.isOneShot() && s.runSteps().isValid();
         if (!s.isOneShot())
             d.cycleParam = s.cycleParam();
@@ -121,6 +123,11 @@ QStringList EffectOrigin::scriptColourNames(const QString &path)
 bool EffectOrigin::scriptCatches(const QString &path)
 {
     return !path.isEmpty() && defsFor(path).catches;
+}
+
+bool EffectOrigin::scriptThrowsShadow(const QString &path)
+{
+    return !path.isEmpty() && defsFor(path).shadow;
 }
 
 bool EffectOrigin::scriptRunsBySteps(const QString &path)

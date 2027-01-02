@@ -15,6 +15,7 @@
       http://www.apache.org/licenses/LICENSE-2.0.txt
 */
 
+#include <memory>
 #include <algorithm>
 #include <functional>
 
@@ -839,6 +840,65 @@ bool ShowTreeController::moveTargetTo(quint32 cueId, quint32 targetId, const QVe
 {
     return m_doc->monitorProperties()->stageTarget(targetId) != nullptr
            && recordTargetMoves(cueId, { { targetId, targetStateAt(cueId, targetId, at) } });
+}
+
+bool ShowTreeController::moveTargetHome(quint32 targetId, const QVector3D &at)
+{
+    MonitorProperties *mp = m_doc->monitorProperties();
+    StageTarget *t = mp->stageTarget(targetId);
+    if (t == nullptr)
+        return false;
+    // It keeps its height over whatever it then stands on.
+    auto step = [mp, &t, at]() {
+        BlockingScope home(MonitorProperties::defaultBlocking());
+        const QVector3D is = mp->targetPosition(t);
+        const float over = qMax(0.0f, is.z() - mp->platformHeightAt(is.x(), is.y()));
+        return QVector3D(at.x(), at.y(), mp->platformHeightAt(at.x(), at.y()) + over) - is;
+    };
+    // (Asked once there is something to change, and nothing is held while it asks.)
+    if (step().length() < kSame || !mayEdit() || (t = mp->stageTarget(targetId)) == nullptr)
+        return false;
+    auto home = std::make_unique<BlockingScope>(MonitorProperties::defaultBlocking());
+    const QVector3D by = step();
+
+    typedef QPair<QVector3D, QHash<quint32, StageTarget::Blocked>> Place;
+    // It, and the targets a cue sends to it.
+    const StagePoints::Moves here = StagePoints::movesTo(mp, targetId);
+    QSet<quint32> ids { targetId };
+    for (const QPair<quint32, quint32> &m : here)
+        ids << m.first;
+    auto places = [mp, ids]() {
+        QHash<quint32, Place> out;
+        for (quint32 id : ids)
+            if (const StageTarget *s = mp->stageTarget(id))
+                out.insert(id, qMakePair(s->position(), s->allBlocked()));
+        return out;
+    };
+    const QByteArray before = snapshotXml();
+    const QHash<quint32, Place> was = places();
+    t->moveHome(t->position() + by);
+    StagePoints::carry(mp, here, by);
+    const QHash<quint32, Place> now = places();
+    home.reset();
+    pushUndo(targetMoveText(targetId, StageTarget::Blocked()), before);
+    attachToLastStep([doc = m_doc, was, now, ids](bool undone) {
+        MonitorProperties *props = doc->monitorProperties();
+        const QHash<quint32, Place> &put = undone ? was : now;
+        for (auto it = put.cbegin(); it != put.cend(); ++it)
+            if (StageTarget *s = props->stageTarget(it.key()))
+            {
+                s->setPosition(it.value().first);
+                s->setAllBlocked(it.value().second);
+            }
+        reaimAt(doc, ids);
+        doc->setModified();
+        props->notifyStageTargetsChanged();
+    }, true);
+    reaimAt(m_doc, ids);
+    m_doc->setModified();
+    mp->notifyStageTargetsChanged();
+    emit changed();
+    return true;
 }
 
 bool ShowTreeController::sendTargetOffStage(quint32 cueId, quint32 targetId)

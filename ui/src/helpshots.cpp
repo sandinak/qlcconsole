@@ -97,7 +97,12 @@
 #include "stagebeams.h"
 #include "righeads.h"
 #include "stagetarget.h"
+#include "shadowcast.h"
+#include "scenery.h"
 #include "qlcpalette.h"
+#include "qlcfixturedefcache.h"
+#include "qlcfixturemode.h"
+#include "qlcfixturedef.h"
 #include "fixture.h"
 #include "scene.h"
 #include "monitorlayerspanel.h"
@@ -1814,6 +1819,141 @@ QList<HelpShots::Shot> HelpShots::shots()
             mon->m_overviewDlg->close();
         if (mon != NULL)
             mon->m_props->removeStageTarget(*catchMark);
+        doc->resetModified();
+    } };
+
+    /* Shadow: one par on the deck and a person on the mark for a shadow
+       4.88 m high on a white cyc upstage. Taken out again afterwards. */
+    struct ShadowShow
+    {
+        QList<quint32> functions, palettes, lights;
+        quint32 cyc = 0xFFFFFFFF, person = 0xFFFFFFFF;
+    };
+    auto shadowShow = std::make_shared<ShadowShow>();
+    list << Shot{ QStringLiteral("effects-shadow"), [=]() {
+        window();
+        Frame f;
+        Monitor *mon = studio(MonitorGraphicsView::PovTop);
+        // A small par with a wide lens, which most of them have.
+        QLCFixtureDef *def = doc->fixtureDefCache()->fixtureDef(QStringLiteral("American DJ"), QStringLiteral("Dotz Par"));
+        QLCFixtureMode *mode = def == nullptr ? nullptr : def->mode(QStringLiteral("3 Channel"));
+        if (mon == NULL || mode == nullptr)
+        {
+            fprintf(stderr, "[HELPSHOT] effects-shadow: no par to throw one\n");
+            return f;
+        }
+        MonitorProperties *mp = mon->m_props;
+        Scenery *cyc = mp->addScenery();
+        cyc->setKind(Scenery::Cyclorama);
+        cyc->setName(QStringLiteral("HelpShot Cyc"));
+        cyc->setOriginX(7.0f);
+        cyc->setOriginY(1.0f);
+        cyc->setWidth(12.0f);
+        cyc->setHeight(6.0f);
+        shadowShow->cyc = cyc->id();
+        for (int i = 0; i < 3; ++i)
+        {
+            Fixture *par = new Fixture(doc);
+            par->setName(QStringLiteral("HelpShot Floor Par %1").arg(i + 1));
+            par->setFixtureDefinition(def, mode);
+            par->setUniverse(0);
+            par->setAddress(quint32(480 + i * 8));
+            if (!doc->addFixture(par))
+            {
+                delete par;
+                return f;
+            }
+            shadowShow->lights << par->id();
+            mp->setFixturePosition(par->id(), 0, 0, QVector3D(6100 + i * 800, 7400, 0.1f));
+            FixtureRigProps rp = mp->fixtureRigProps(par->id());
+            rp.fixedAim = true;
+            rp.panZeroDir = 180.0f;             // upstage
+            rp.aimDown = -20.0f;                // and up the cyc
+            mp->setFixtureRigProps(par->id(), rp);
+        }
+        StageTarget *who = mp->addStageTarget();
+        who->setName(QStringLiteral("Ada"));
+        who->setKind(StageTarget::Kind::Person);
+        who->setPosition(QVector3D(7.0f, 5.0f, 0.0f));
+        shadowShow->person = who->id();
+        const float height = 4.88f;             // 16 ft
+        const ShadowCast::Plan plan = ShadowCast(doc).plan(shadowShow->lights, ShadowCast::OneGiant, height,
+                                                           ShadowCast::personAt(mp, who));
+        if (!plan.there())
+        {
+            fprintf(stderr, "[HELPSHOT] effects-shadow: no mark: %s\n",
+                    qPrintable(ShadowCast::remarks(doc, plan, ShadowCast::OneGiant, height, who->name()).join(QLatin1Char(' '))));
+            return f;
+        }
+        who->setPosition(plan.mark);
+        auto look = [&](QLCPalette::PaletteType type, const QVariant &value) {
+            QLCPalette *p = new QLCPalette(type, doc);
+            p->setName(QStringLiteral("HelpShot %1").arg(shadowShow->palettes.size()));
+            if (type == QLCPalette::Aim)
+                p->setStageTargetId(who->id());
+            else if (type == QLCPalette::Effect)
+                p->setScriptPath(doc->effectScriptRunner()->cache()->scriptPath(value.toString()));
+            else
+                p->setValue(value);
+            doc->addPalette(p);
+            shadowShow->palettes << p->id();
+            return p;
+        };
+        Scene *s = new Scene(doc);
+        s->setName(QStringLiteral("Shadow"));
+        for (quint32 id : std::as_const(shadowShow->lights))
+            s->addFixture(id);
+        s->addPalette(look(QLCPalette::Aim, QVariant())->id());
+        s->addPalette(look(QLCPalette::Dimmer, 255)->id());
+        s->addPalette(look(QLCPalette::Color, QStringLiteral("#ffb060"))->id());
+        QLCPalette *effect = look(QLCPalette::Effect, QStringLiteral("Shadow"));
+        effect->setEffectParamValue(ShadowCast::heightKey(), qRound(height * 100.0f));
+        s->addPalette(effect->id());
+        doc->addFunction(s);
+        shadowShow->functions << s->id();
+        s->start(doc->masterTimer(), FunctionParent::master());
+        mon->m_graphicsView->updateTargets();
+        mon->showStageOverview();
+        QElapsedTimer lit;
+        for (lit.start(); lit.elapsed() < 1500; )
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+        if (mon->m_overviewDlg == NULL)
+            return f;
+        if (QCheckBox *gpu = mon->m_overviewDlg->findChild<QCheckBox *>(QStringLiteral("rigGpu")))
+            gpu->setChecked(false);
+        mon->m_overviewDlg->setFloating(true);
+        mon->m_overviewDlg->resize(1100, 760);
+        // From the house, a little to one side, with the room dark. The view goes with its window.
+        if (StructureStudioView *view = mon->m_overviewDlg->findChild<StructureStudioView *>())
+        {
+            const QSignalBlocker quiet(view);
+            view->setAngledView(24.0, 13.0);
+            view->setAmbient(0.30);
+            view->fitToRig();
+        }
+        settle();
+        f.grab = mon->m_overviewDlg;
+        return f;
+    }, [=]() {
+        for (quint32 id : std::as_const(shadowShow->functions))
+            if (Function *fn = doc->function(id))
+            {
+                fn->stopAndWait();
+                doc->deleteFunction(id);
+            }
+        for (quint32 id : std::as_const(shadowShow->palettes))
+            doc->deletePalette(id);
+        for (quint32 id : std::as_const(shadowShow->lights))
+            doc->deleteFixture(id);
+        Monitor *mon = Monitor::instance();
+        if (mon != NULL && mon->m_overviewDlg != NULL)
+            mon->m_overviewDlg->close();
+        if (mon != NULL)
+        {
+            mon->m_props->removeStageTarget(shadowShow->person);
+            mon->m_props->removeScenery(shadowShow->cyc);
+            mon->m_graphicsView->updateTargets();
+        }
         doc->resetModified();
     } };
 
