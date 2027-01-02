@@ -12,6 +12,10 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 
 ## [Unreleased]
 
+### Changed
+
+- **The Stream Deck (Companion) module's packages are up to date** (GitHub's alerts, 2027-01-02): the one it talks to the console with (`ws`), and two that only build the module (`tar`, `minimatch`). If you use the module, run `npm install` in `tools/companion-module` once more. The app itself has none of them.
+
 ## [0.6.3] - 2027-01-02
 
 0.6.3 is a fix release for shows in use. If you only read one line: if your
