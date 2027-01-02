@@ -34,6 +34,7 @@
 #include "freerotation.h"
 #include "floorfollow.h"
 #include "lightcatch.h"
+#include "outputtape.h"
 #include "palettenaming.h"
 #include "monitorproperties.h"
 #include "stagetarget.h"
@@ -218,6 +219,8 @@ QString EffectRows::runsOnText(Doc *doc, const QString &key, const QList<Target>
     // Catch runs on what cannot point; the rest of the layer is what it catches.
     const bool fixed = fixtureTypes.contains(QStringLiteral("fixed"), Qt::CaseInsensitive);
     bool onlyMovers = true;
+    // Rewind and its kin play lights back; a hazer or a curtain here stays live.
+    const bool tape = fixtureTypes.contains(QStringLiteral("tape"), Qt::CaseInsensitive);
     for (const Target &t : targets)
     {
         names << st->targetLabel(t);
@@ -242,6 +245,12 @@ QString EffectRows::runsOnText(Doc *doc, const QString &key, const QList<Target>
                 misses << f;
                 onlyMovers = onlyMovers && fxi != nullptr && !FloorFollow::cannotPoint(fxi);
             }
+        }
+        else if (tape)
+        {
+            for (quint32 f : st->targetFixtures(t))
+                if (!OutputTape::takes(doc->fixture(f)) && !misses.contains(f))
+                    misses << f;
         }
         else if (!attr.isEmpty())
             for (quint32 f : st->lookMisses(t, attr))
@@ -280,6 +289,9 @@ QString EffectRows::runsOnText(Doc *doc, const QString &key, const QList<Target>
         QString what;
         if (fixed)          // Catch: what can point is what it catches
             what = (onlyMovers ? tr("%1 can point: caught, not catching") : tr("not %1")).arg(who);
+        else if (tape)
+            what = (one ? tr("%1 is never on the tape: it stays live")
+                        : tr("%1 are never on the tape: they stay live")).arg(who);
         else if (attr == KeyPosition && !spins && !runs.isEmpty())
         {
             bool moveOnly = true;
@@ -726,6 +738,10 @@ QList<EffectRows::Row> EffectRows::rows(Doc *doc, const ResolvedLayer &layer, co
         r.id = QStringLiteral("runs");
         r.label = tr("Runs");
         r.text = s.loops() ? tr("Loop") : s.runs == 1 ? tr("Once") : tr("%1 times").arg(s.runs);
+        // A Rewind is as long as what it plays back, at its speed.
+        const double lasts = s.loops() || s.lengthMs > 0 ? 0.0 : EffectOrigin::scriptRunSeconds(p->scriptPath(), values);
+        if (lasts > 0.0)
+            r.text += tr(" (%1 s)").arg(number(lasts));
         if (!s.loops())
             r.text += QStringLiteral(" · ") + (s.release ? tr("then releases") : tr("then holds"));
         r.origin = withCarried(values.contains(EffectRuns::runsKey())

@@ -52,6 +52,7 @@ class GrandMaster;
 class OutputPatch;
 class InputPatch;
 class Doc;
+class UniverseTape;
 
 /** @addtogroup engine Engine
  * @{
@@ -554,8 +555,15 @@ public:
 
     /** Request a new fader (as requestFader()) that stays after every
      *  other fader of @p priority, even one requested later
-     *  (GenericFader::onTopOfPriority()). */
-    QSharedPointer<GenericFader> requestTopFader(FaderPriority priority);
+     *  (GenericFader::onTopOfPriority()); of two of those the higher
+     *  @p rank (GenericFader::topRank()). */
+    QSharedPointer<GenericFader> requestTopFader(FaderPriority priority, int rank = 1);
+
+    /** Keep the show's last seconds on @p tape, a frame at a time (OutputTape);
+     *  null, as it is without an effect that plays them: nothing is kept. */
+    void setTape(const QSharedPointer<UniverseTape> &tape);
+    /** The one it writes. Main thread, which sets it. */
+    QSharedPointer<UniverseTape> tape() const { return m_tape; }
 
     /** Retrieve a modifiable list of the currently active faders */
     QList<QSharedPointer<GenericFader> > faders();
@@ -1054,9 +1062,9 @@ private:
     std::unique_ptr<std::atomic<quint32>[]> m_letGoBy;
     std::unique_ptr<std::atomic<quint32>[]> m_letGoFrame;
     /** Where a fader of @p priority goes in m_faders: after the last one at
-     *  or below it, but under any kept on top of its priority unless it is
-     *  one itself (@p onTop). Under m_fadersMutex. */
-    int faderInsertPosition(int priority, bool onTop) const;
+     *  or below it, but under any kept on top of its priority by a higher
+     *  rank than its own (GenericFader::topRank()). Under m_fadersMutex. */
+    int faderInsertPosition(int priority, int topRank) const;
     /** The next fader's token (requestFader()); under m_fadersMutex */
     quint32 m_nextFaderToken = 0;
     /** The last faders that left, who they were: a fixed ring, so a fader
@@ -1082,6 +1090,22 @@ private:
         return quint32(m_frame.load(std::memory_order_relaxed)
                        - m_writtenFrame[address].load(std::memory_order_relaxed)) <= 1;
     }
+    /** The tape, read by the frame being built; under m_frameMutex */
+    QSharedPointer<UniverseTape> m_tape;
+    /** A fader that plays the tape is about to write, and has: what the show
+     *  has by then, without it (m_tapeShow). */
+    void beforeTape(bool first);
+    void afterTape();
+    /** Put on m_tapeShow what was written since afterTape(). */
+    void foldTape();
+    /** The shutters that nothing sets, open on m_tapeShow. */
+    void openOnTape();
+    /** The frame's end of the show, before what is over it: kept. */
+    void recordTape(bool played);
+    QByteArray m_tapeShow;          ///< the show without the tape's faders
+    QByteArray m_tapeOut;           ///< the frame as the last of those left it
+    bool m_tapePlayed = false;      ///< one of them wrote in the last frame
+
     /** After the faders, before the output: open the shutters whose heads
      *  have a level and that nothing sets; put back the ones that no
      *  longer should be. Works on the post-GM values, never the stored

@@ -53,6 +53,8 @@
 #include "qlcmacros.h"
 #include "universe.h"
 #include "networkroute.h"
+#include "outputtape.h"
+#include "showclock.h"
 #include "function.h"
 #include "qlcfile.h"
 #include "utils.h"
@@ -312,7 +314,7 @@ uchar Universe::groupMaster(int channel) const
  * Faders
  ************************************************************************/
 
-int Universe::faderInsertPosition(int priority, bool onTop) const
+int Universe::faderInsertPosition(int priority, int topRank) const
 {
     for (int i = m_faders.count() - 1; i >= 0; i--)
     {
@@ -323,23 +325,23 @@ int Universe::faderInsertPosition(int priority, bool onTop) const
            effect scripts' fader over a scene started after it. Until
            0.4.0 the later scene went above, and a Show Tree preview
            (Override) hid its effects from the second cue selected on. */
-        if (f->priority() == priority && f->onTopOfPriority() && !onTop)
+        if (f->priority() == priority && f->topRank() > topRank)
             continue;
         return i + 1;
     }
     return 0;
 }
 
-QSharedPointer<GenericFader> Universe::requestTopFader(Universe::FaderPriority priority)
+QSharedPointer<GenericFader> Universe::requestTopFader(Universe::FaderPriority priority, int rank)
 {
     QSharedPointer<GenericFader> fader = requestFader(priority);
     QMutexLocker fadersLocker(&m_fadersMutex);
-    fader->setOnTopOfPriority(true);
+    fader->setTopRank(qMax(1, rank));
     const int pos = m_faders.indexOf(fader);
     if (pos >= 0)
     {
         m_faders.removeAt(pos);
-        m_faders.insert(faderInsertPosition(int(priority), true), fader);
+        m_faders.insert(faderInsertPosition(int(priority), fader->topRank()), fader);
     }
     return fader;
 }
@@ -356,7 +358,7 @@ QSharedPointer<GenericFader> Universe::requestFader(Universe::FaderPriority prio
         if (++m_nextFaderToken == 0)
             ++m_nextFaderToken;
         fader->setToken(m_nextFaderToken);
-        insertPos = faderInsertPosition(int(priority), false);
+        insertPos = faderInsertPosition(int(priority), 0);
 
         m_faders.insert(insertPos, fader);
 
@@ -445,7 +447,7 @@ void Universe::requestFaderPriority(QSharedPointer<GenericFader> fader, Universe
        a place and was not set.) */
     m_faders.removeAt(pos);
     fader->setPriority(priority);
-    const int newPos = faderInsertPosition(int(priority), fader->onTopOfPriority());
+    const int newPos = faderInsertPosition(int(priority), fader->topRank());
     m_faders.insert(newPos, fader);
 
     if (newPos != pos)
@@ -944,6 +946,10 @@ void Universe::processFaders()
         m_showOnlyReset.store(false, std::memory_order_relaxed);
     }
 
+    /* The tape: what is over the show -- the desk, Highlight, Park, a hazard's
+       stop -- is not on it, and what plays it is not recorded again. */
+    bool tapeDue = !m_tape.isNull(), tapePlayed = false;
+
     {
         QMutexLocker fadersLocker(&m_fadersMutex);
         QMutableListIterator<QSharedPointer<GenericFader> > it(m_faders);
@@ -970,10 +976,27 @@ void Universe::processFaders()
             if (!m_heldFunctions.isEmpty() && m_heldFunctions.contains(fader->parentFunctionID()))
                 continue;
 
+            if (tapeDue && fader->priority() > Flashing)
+            {
+                recordTape(tapePlayed);
+                tapeDue = false;
+            }
+            const bool playsTape = tapeDue && fader->playsTape();
+            if (playsTape)
+                beforeTape(!tapePlayed);
+
             //qDebug() << "Processing fader" << fader->name() << fader->channelsCount();
             writeFader(fader.data(), keepShowOnly);
+
+            if (playsTape)
+            {
+                afterTape();
+                tapePlayed = true;
+            }
         }
     }
+    if (tapeDue)
+        recordTape(tapePlayed);
 
     applyAutoOpen();
     applyOnAtOpen();
@@ -1019,6 +1042,90 @@ void Universe::processFaders()
 
     if (dataChanged)
         emit universeWritten(id(), postGM);
+}
+
+/************************************************************************
+ * The tape (OutputTape)
+ ************************************************************************/
+
+void Universe::setTape(const QSharedPointer<UniverseTape> &tape)
+{
+    QMutexLocker locker(&m_frameMutex);
+    m_tape = tape;
+    m_tapePlayed = false;
+}
+
+/** @p to as @p from is: its own bytes, in the buffer it has. */
+static void copyFrame(QByteArray &to, const QByteArray &from)
+{
+    to.resize(UNIVERSE_SIZE);
+    memcpy(to.data(), from.constData(), UNIVERSE_SIZE);
+}
+
+void Universe::beforeTape(bool first)
+{
+    if (!first)
+    {
+        foldTape();
+        return;
+    }
+    if (!m_tapePlayed || m_tapeShow.size() != UNIVERSE_SIZE)
+    {
+        copyFrame(m_tapeShow, *m_preGMValues);
+        openOnTape();
+        return;
+    }
+    const char *pre = m_preGMValues->constData();
+    /* A channel that keeps its value (a pan) and that nothing under the tape
+       has set has what the tape put there a frame ago: the show's is the one
+       from before that. */
+    const quint32 frame = m_frame.load(std::memory_order_relaxed);
+    char *show = m_tapeShow.data();
+    for (int c = 0; c < UNIVERSE_SIZE; ++c)
+        if ((uchar(m_channelsMask->at(c)) & HTP) || m_writtenFrame[c].load(std::memory_order_relaxed) == frame)
+            show[c] = pre[c];
+    openOnTape();
+}
+
+void Universe::openOnTape()
+{
+    /* A shutter nothing sets is opened as it goes out (applyAutoOpen()), and
+       reads closed until then: put back as it reads, it would stay shut. */
+    const quint32 frame = m_frame.load(std::memory_order_relaxed);
+    QMutexLocker locker(&m_autoOpenMutex);
+    for (const AutoOpenRule &r : std::as_const(m_autoOpenRules))
+        // (Not isChannelSet(): the tape itself set it a frame ago.)
+        if (r.shutter >= 0 && r.shutter < UNIVERSE_SIZE && m_held[r.shutter].load(std::memory_order_relaxed) == 0
+            && m_writtenFrame[r.shutter].load(std::memory_order_relaxed) != frame)
+            m_tapeShow[r.shutter] = char(r.open);
+}
+
+void Universe::afterTape()
+{
+    copyFrame(m_tapeOut, *m_preGMValues);
+}
+
+void Universe::foldTape()
+{
+    const char *pre = m_preGMValues->constData();
+    const char *out = m_tapeOut.constData();
+    char *show = m_tapeShow.data();
+    for (int c = 0; c < UNIVERSE_SIZE; ++c)
+        if (pre[c] != out[c])
+            show[c] = pre[c];
+}
+
+void Universe::recordTape(bool played)
+{
+    if (played)
+        foldTape();
+    else
+    {
+        copyFrame(m_tapeShow, *m_preGMValues);
+        openOnTape();
+    }
+    m_tapePlayed = played;
+    m_tape->record(reinterpret_cast<const uchar *>(m_tapeShow.constData()), UNIVERSE_SIZE, ShowClock::nowMs());
 }
 
 void Universe::setPowerLimits(const QVector<PowerLimit> &limits)

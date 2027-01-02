@@ -6529,7 +6529,8 @@ void EffectInstance_Test::everyAnswerKeyHasItsOwnPlace()
     const QStringList keys = {
         "r", "g", "b", "w", "a", "uv", "dimmer", "level", "pan", "tilt",
         "panSpin", "tiltSpin", "aimX", "aimY", "aimZ", "zoom", "focus", "iris",
-        "frost", "gobo", "pattern", "shutterOpen", "strobeRate", "strobe", "mix" };
+        "frost", "gobo", "pattern", "shutterOpen", "strobeRate", "strobe", "mix",
+        "tape", "echo", "echoEvery" };
     QCOMPARE(keys.size(), EffectInstance::intentKeyCount());
     QSet<int> places;
     for (const QString &k : keys)

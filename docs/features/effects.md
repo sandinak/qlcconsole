@@ -7,7 +7,7 @@ times a second: colour chases, flicker, pan/tilt shapes, pixel patterns,
 music-driven effects. Pick one in the look editor's effect browser (see
 [The effect browser](build.md#the-effect-browser)); its settings
 appear beside the list. They're grouped here by what they do, as the
-browser's tabs are (Color, Intensity, Pixels, Movement, Beam, Spread,
+browser's tabs are (Color, Intensity, Pixels, Movement, Beam, Spread, Time,
 Nature, Sound & MIDI, Lasers, RGB Matrix, Tests, and WLED); its search
 finds any of them by name or by what you mean (*breathe*, *circle*, *sky*), and
 the chips above the list (Fire, Candle, Breathe, Chase, Strobe, Circle, Sweep, Sky)
@@ -182,6 +182,9 @@ in Build ▸ Effects (**Runs ▸**):
 Once is one zip or one flash, and N times is that many. The first starts at
 the GO or the press, on the beat or free, and the pixels end dark. Set a
 Length and it repeats for that long, as before.
+
+**Rewind** is as long as what it plays back: on auto, its How Far Back at its
+Speed. Set a Length and it plays as many seconds back in that time.
 
 On a **WLED's own effect** (picked from the WLED tab), the WLED fixtures
 run the effect themselves, and Runs sets how long they run it: Once is one
@@ -1218,6 +1221,62 @@ check with **Grid Probe**). The canvas follows the layout as soon as it is
 saved, a loose box as its own 15 × 5 grid. Make one group of the boxes as they hang for a whole-rig
 canvas, or use a group per kind (RGB rows, white rows) when you want them
 driven apart.
+
+## Time
+
+The app keeps the last 8 seconds of the show's light. These four play them
+back:
+
+| Effect | What it does |
+|---|---|
+| **Rewind** | Plays the last seconds backwards, then goes back to the show |
+| **Freeze** | Holds the lights exactly as they are, while the show goes on underneath |
+| **Stutter** | Plays the last moment over and over |
+| **Echo** | Repeats every change of level and color behind it, dimmer each time |
+
+![A chase over sixteen lights against time, with each of the four effects pressed part way. Rewind runs it back the way it came and then joins the show where it is by then. Freeze holds it until it is let go of. Stutter repeats the last half second. Echo has dimmer copies of the chase behind it](../images/effects-rewind.png)
+
+They are at their best on a **hit**: press it on the word, and movement,
+color and level all run back together. Put the lights you want in the hit's
+layer, and pick the effect from the **Time** tab. In a cue, Rewind plays back
+the end of the cue before and lands in the new one.
+
+| Setting | On | Does |
+|---|---|---|
+| **How Far Back** | Rewind | How many seconds it plays backwards, up to 8 (4) |
+| **Speed** | Rewind | 1x is as fast as it happened (1.6). A run lasts How Far Back divided by Speed; the **Runs** row says how long that is |
+| **Frozen At** | Freeze | 0 is the moment of the press; 2 is how the lights were two seconds before it. Put it on a fader and you can run the lights back and forth by hand |
+| **Speed** | Stutter, Echo | Repeats a second (2). Stutter over 3 a second says to post a strobe warning, as [Strobe](#dimmer) does |
+| **Each One Keeps** | Echo | How much of the light each repeat has of the one before (60%) |
+| **Moving Lights** | Rewind, Freeze, Stutter | **Follow Spots Stay Live**: a light a follow spot is pointing stays on its person, and the rest play back. **All on the Tape**, or **All Stay Live** |
+
+What to expect:
+
+- **The show goes on underneath.** When the effect ends, the lights are where
+  the show is by then, not where it was when you pressed.
+- **Only lights are played back.** Lasers, flames, foggers, hazers, cold
+  sparks, curtains, motors, relays and anything set to **Show only** are
+  never kept and never played back: they do what the show and the operator
+  tell them, whatever Rewind is doing. In a layer with one of them, **Runs
+  on** says which lights stay live.
+- **The last seconds are the show's**, not what Rewind did to it. Press it
+  twice and the second press plays back the show too.
+- **What is over the show stays over it.** Flash keys, the Simple Desk, Park,
+  the Grand Master and Blackout work as on any look
+  ([What wins](what-wins.md)), and an override hit fired during a Freeze
+  shows. What was held by the desk or by Park isn't played back.
+- **STOP ALL clears what was kept.** So do going into or out of Operate,
+  opening a show and changing the patch. Until 8 seconds have gone by again,
+  Rewind plays back what there is.
+- **Echo repeats light, not movement.** An echo shows on a light where it is
+  brighter than the light is now, and it ends in the dark: each dimmer than
+  the one before. It starts with the echoes of what came just before the
+  press. It works best over flashes and chases with dark between
+  them, and does nothing over a look that holds still.
+- **Blind has nothing to play back.** What was on stage isn't the blind
+  look's past, so there these leave the look as it is.
+
+A show without one of these keeps nothing and plays exactly as it did.
 
 ## Music and control
 

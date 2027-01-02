@@ -136,8 +136,8 @@ public:
      *  reason, where it would have run without what it asks for: no light,
      *  and no word. Raise it in the release that adds to the API
      *  (docs/dev/EFFECTSCRIPT_API.md, "API versions"): 1 is 0.6 and before,
-     *  2 is 0.7. */
-    static constexpr int ApiVersion = 2;
+     *  2 is 0.7, 3 is 0.8. */
+    static constexpr int ApiVersion = 3;
     int         apiVersion()   const { return m_apiVersion; }
     /** Generator content version (effect.version; default 1). Bumped by the
      *  author when params/behaviour change; used to reason about Effects
@@ -230,6 +230,22 @@ public:
      *  as "_caught", by the look's catches and reach. Declared as
      *  `effect.catches = true`. */
     bool        wantsCaught() const { return m_wantsCaught; }
+    /** It plays the show's last seconds back (Rewind, OutputTape): it runs
+     *  on what a tape may have (the fixture type "tape"), each head gets
+     *  "followSpot" (a follow spot is pointing it now), and it answers with
+     *  "tape" (as it was that many seconds before the run began) or "echo"
+     *  and "echoEvery". Declared as `effect.tape = true`. */
+    bool        wantsTape() const { return m_wantsTape; }
+    /** One run of it is as long as param @c of seconds, played at param
+     *  @c speed's rate, unless the look sets a Length: declared as
+     *  `effect.runTime = { of: "back", speed: "speed" }` (one-shots). */
+    struct RunTime
+    {
+        QString of;
+        QString speed;
+        bool isValid() const { return !of.isEmpty(); }
+    };
+    const RunTime &runTime() const { return m_runTime; }
     /** It reads the cue's time as "_cueTime" (seconds): the look's Length,
      *  else the chase step or Show Tree cue it plays in, else its
      *  naturalDurationMs -- what a one-shot's run length is. Declared as
@@ -421,6 +437,8 @@ private:
     QString     m_mirrorPairsParam;
     bool        m_wantsFloorFollow = false;
     bool        m_wantsCaught = false;
+    bool        m_wantsTape = false;
+    RunTime     m_runTime;
     bool        m_wantsCueTime = false;
     bool        m_playsPalettes = false;
     bool        m_endsWhenDone = false;

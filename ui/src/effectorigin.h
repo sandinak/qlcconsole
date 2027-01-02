@@ -89,6 +89,16 @@ public:
      *  (`effect.catches`: Catch, Color Catch): it runs on lights that cannot
      *  point, and the layer page asks who the person is. */
     static bool scriptCatches(const QString &path);
+    /** Whether the script at @p path plays the show's last seconds
+     *  (`effect.tape`: Rewind, Freeze, Stutter, Echo): it runs on lights,
+     *  never on a hazard, a curtain or a machine. */
+    static bool scriptPlaysTape(const QString &path);
+    /** How long one run of the script at @p path is by its own settings
+     *  (EffectScript::runTime(): a Rewind's How Far Back at its Speed), with
+     *  @p values set on it; 0 when it has none. A Length set wins. */
+    static double scriptRunSeconds(const QString &path, const QMap<QString, double> &values);
+    /** ...and in words: "How Far Back at its Speed". Empty when it has none. */
+    static QString scriptRunTimeText(const QString &path);
     /** Whether the script at @p path plays in steps (EffectScript::runSteps():
      *  a zip, a flash): Once with its Length on auto is one of them. */
     static bool scriptRunsBySteps(const QString &path);

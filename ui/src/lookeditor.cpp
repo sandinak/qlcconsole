@@ -3991,6 +3991,7 @@ void LookEditor::rebuildEffectDynWidget()
         ftLabels["shutter"] = tr("Strobe/Shutter");
         ftLabels["matrix"]  = tr("Pixel matrix");
         ftLabels["floor"]   = tr("Floor lights under the subject");
+        ftLabels["tape"]    = tr("Any light (never a hazard or a machine)");
         QStringList human;
         for (const QString &t : tmpScript.fixtureTypes())
             human << ftLabels.value(t, t);
@@ -5044,6 +5045,9 @@ void LookEditor::rebuildEffectDynWidget()
             : tmpScript.runSteps().isValid() && !tmpScript.isOneShot()
             ? tr("How long one run lasts. auto = one zip or flash, as long as its speed or the beat "
                  "makes it; set a time and it repeats until then.")
+            : tmpScript.runTime().isValid()
+            ? tr("How long one run lasts. auto = %1; set a time and it plays as much in that time.")
+                  .arg(EffectOrigin::scriptRunTimeText(p->scriptPath()))
             : tr("How long one run lasts. auto = the cue or chase step's time (else the "
                  "effect's own); set a time to fix it."));
         len->setValue(rs.lengthMs / 1000.0);

@@ -175,8 +175,18 @@ public:
      *  fader of the same priority, whenever they arrive -- the effect
      *  scripts' fader, which layers on the scenes it plays over (a Show
      *  Tree preview's are Override too). */
-    bool onTopOfPriority() const { return m_onTopOfPriority; }
-    void setOnTopOfPriority(bool on) { m_onTopOfPriority = on; }
+    bool onTopOfPriority() const { return m_topRank > 0; }
+    void setOnTopOfPriority(bool on) { m_topRank = on ? 1 : 0; }
+    /** Among those on top: 0 for a fader that is not, 1 for one that is, 2
+     *  for one that stays over those (what plays the tape, over the other
+     *  effects). */
+    int topRank() const { return m_topRank; }
+    void setTopRank(int rank) { m_topRank = rank; }
+
+    /** It puts back light the show had (OutputTape): the universe records
+     *  what was there before it, not what it writes. */
+    bool playsTape() const { return m_playsTape; }
+    void setPlaysTape(bool on) { m_playsTape = on; }
 
     /** Write only while @p gate is open (FaderGate); nullptr: always. */
     void setGate(const FaderGate *gate) { m_gate = gate; }
@@ -609,7 +619,8 @@ private:
     quint32 m_fid;
     quint32 m_token = 0;
     int m_priority;
-    bool m_onTopOfPriority = false;
+    int m_topRank = 0;
+    bool m_playsTape = false;
     bool m_handleSecondary;
     QHash <quint32,FadeChannel> m_channels;
     QVector<SharedDimmer> m_shared;         //!< replaceAllDistinct()'s, with m_channels

@@ -89,3 +89,7 @@
 2 tag.floor
 2 tag.laser
 2 tag.strobe
+3 effect.runTime
+3 effect.tape
+3 fixture.followSpot
+3 tag.tape

@@ -39,6 +39,7 @@
 #include "effectpresetcache.h"
 #include "showclock.h"
 #include "stagebeams.h"
+#include "outputtape.h"
 #include "genericfader.h"
 #include "shareddimmer.h"
 
@@ -94,8 +95,17 @@ public:
 
     /** A scene with an effect is about to write its first frame: what the
      *  stage looked like before it, kept for an effect that reacts to beams
-     *  (StageBeams::keep()). MasterTimer thread. */
-    void keepStage(const QList<Universe *> &universes) { m_stageBeams.keep(universes, ShowClock::nowMs()); }
+     *  (StageBeams::keep()), and where the past ends for one that plays it
+     *  back (OutputTape::mark()). MasterTimer thread. */
+    void keepStage(const QList<Universe *> &universes)
+    {
+        m_stageBeams.keep(universes, ShowClock::nowMs());
+        m_tape.mark(ShowClock::nowMs());
+    }
+
+    /** The show's last seconds (Rewind, Freeze, Stutter, Echo): recorded only
+     *  while the show has one of those. */
+    const OutputTape &tape() const { return m_tape; }
 
     /** STOP ALL: every effect ends now, one already fading out with its look
      *  too, with no fade. Main thread. */
@@ -329,6 +339,15 @@ private:
     /** Where the moving lights' beams are, for the effects that react to
      *  them (Catch): worked out once a tick, only when one asks. */
     StageBeams m_stageBeams;
+    OutputTape m_tape;
+    /** Whether the script at a path plays the tape, read once a path. */
+    QHash<QString, bool> m_tapeScripts;
+    bool playsTape(const QLCPalette *palette);
+    /** Record while the show has an effect that plays the tape. */
+    void lookForTape();
+    int m_tapeTick = 0;
+    /** What an effect that plays the tape needs before it ticks. */
+    void handTape(EffectInstance *inst);
 
     QTimer m_tickTimer;
     static std::function<bool()> s_watchedProbe;
@@ -436,7 +455,9 @@ private:
      *  pipeline instead of directly to preGMValues (which zeroIntensityChannels
      *  would wipe before processFaders re-writes colour faders). */
     /** The strobe channels written last tick: (universe << 9 | address) ->
-     *  the value that stops the strobe (DmxWrite::steady). Used like
+     *  the value that stops the strobe (DmxWrite::steady) -- and what the
+     *  tape has on a channel that keeps its value (a pan): where that was
+     *  before. Used like
      *  m_faders: by writeDMX(), and once unregistered by what tears down. */
     QHash<int, uchar> m_strobing;
     /** Every channel of m_strobing not in @p still stops strobing, now. */
@@ -450,12 +471,16 @@ private:
      *  whose effects have faders of their own over the hit's values */
     static constexpr int kOverShift = 17;
     /** Places before they start again from 1 (what the key has room for) */
-    static constexpr int kOverPlaces = 0x3FFF;
+    static constexpr int kOverPlaces = 0x1FFF;
+    /** The key's bit for a fader that plays the tape: over the effects' own */
+    static constexpr int kTapeFader = 0x40000000;
 
     /** Give each effect played by an override hit (Universe::HitOverride) that
      *  hit's place, a later one for each hit fired. Main thread, under
      *  m_instanceMutex. */
     void placeOverHits();
+    /** What @p inst, which plays the tape, writes: each as far in as it is. */
+    QList<EffectInstance::DmxWrite> tapeWrites(const EffectInstance *inst) const;
     QHash<quint32, int> m_overPlaces;       ///< override hits on (function id) -> place
     int m_overPlace = 0;                    ///< the last place given
 

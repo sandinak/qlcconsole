@@ -160,6 +160,7 @@ QStringList EffectScriptCache::browserTabOrder()
 {
     return { QStringLiteral("Color"), QStringLiteral("Intensity"), QStringLiteral("Pixels"),
              QStringLiteral("Movement"), QStringLiteral("Beam"), QStringLiteral("Spread"),
+             QStringLiteral("Time"),
              QStringLiteral("Nature"), QStringLiteral("Sound & MIDI"), QStringLiteral("Lasers"),
              QStringLiteral("RGB Matrix"), QStringLiteral("Other"), QStringLiteral("Tests") };
 }

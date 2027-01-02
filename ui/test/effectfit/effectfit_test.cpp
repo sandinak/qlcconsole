@@ -169,6 +169,10 @@ void EffectFit_Test::whatFitsWhat_data()
     QTest::newRow("bar / Color Catch") << "bar" << "Color Catch" << true;
     QTest::newRow("dimmer / Color Catch") << "dimmer" << "Color Catch" << false;
     QTest::newRow("mover / Color Catch") << "mover" << "Color Catch" << false;
+    // The last seconds played back: any light.
+    for (const char *f : { "wled", "mover", "par", "dimmer", "bar" })
+        for (const char *effect : { "Rewind", "Freeze", "Stutter", "Echo" })
+            QTest::newRow(qPrintable(QString("%1 / %2").arg(f, effect))) << f << effect << true;
 }
 
 void EffectFit_Test::whatFitsWhat()
@@ -288,6 +292,71 @@ void EffectFit_Test::catchPreviewsABeamSweepingPast()
         QVERIFY2(shades.size() > 1, qPrintable(name + ": every light alike"));
         QTRY_VERIFY(browser->previewFrame(path).lights != first.lights);
     }
+}
+
+/* Rewind on lights and a hazer: it plays back the lights, and says so; on the
+   hazer alone it isn't offered, and says why. */
+void EffectFit_Test::rewindRunsOnLightsOnly()
+{
+    Fixture *par = kind(m_doc, "par"), *mover = kind(m_doc, "mover"), *hazer = kind(m_doc, "dimmer");
+    QVERIFY(par && mover && hazer);
+    hazer->setBehaviourSetting(Fixture::HazardRunningBehaviour);
+    for (const QString &name : { QString("Rewind"), QString("Freeze"), QString("Stutter"), QString("Echo") })
+    {
+        const EffectFit::Need need = needOf(m_doc, name);
+        QCOMPARE(need.types, QStringList("tape"));
+        EffectFit::Result r = EffectFit::fit(need, EffectFit::targetsOf(m_doc, { par->id(), mover->id(), hazer->id() }));
+        QVERIFY(r.fits);
+        QCOMPARE(r.runsOn, 2);
+        QCOMPARE(r.of, 3);
+        QVERIFY2(r.why.contains("stay live"), qPrintable(r.why));
+        r = EffectFit::fit(need, EffectFit::targetsOf(m_doc, { hazer->id() }));
+        QVERIFY(!r.fits);
+        QVERIFY2(r.why.contains("never played back"), qPrintable(r.why));
+        const EffectScriptCache *cache = m_doc->effectScriptRunner()->cache();
+        QCOMPARE(EffectScriptCache::browserTab(cache->scriptMeta(name)), QString("Time"));
+        QVERIFY(EffectScriptCache::browserTabOrder().contains("Time"));
+    }
+}
+
+/* Their previews in the effect list: a light runs left to right; Rewind sends
+   it back, Freeze holds it, Stutter repeats it, Echo has more than one. */
+void EffectFit_Test::rewindPreviewsAShowRunBackwards()
+{
+    EffectScriptCache *cache = m_doc->effectScriptRunner()->cache();
+    QLCPalette *look = new QLCPalette(QLCPalette::Effect, m_doc);
+    QVERIFY(m_doc->addPalette(look));
+    LookEditor ed(m_doc);
+    ed.setPalette(look->id());
+    EffectBrowser *browser = ed.m_effectBrowser;
+    QVERIFY(browser != nullptr);
+    // Where the light is at @p t: the middle of what is lit; -1 dark.
+    const auto at = [&](const QString &name, double t, int *lit = nullptr) {
+        const EffectBrowser::Preview pv = browser->previewFrame(cache->scriptPath(name), t);
+        double sum = 0.0, where = 0.0;
+        int n = 0;
+        for (int i = 0; i < pv.lights.size(); ++i)
+        {
+            const double v = qMax(0, qMax(pv.lights[i].red(), qMax(pv.lights[i].green(), pv.lights[i].blue())) - 34);
+            sum += v;
+            where += v * i;
+            n += v > 20;
+        }
+        if (lit != nullptr)
+            *lit = n;
+        return sum > 0.0 ? where / sum : -1.0;
+    };
+    // Pressed 2.2 s in, with the light 7 lights along; 2.4 s of it.
+    for (const QString &name : { QString("Rewind"), QString("Freeze"), QString("Stutter") })
+        QVERIFY2(at(name, 2.1) > at(name, 1.9) + 1.0, qPrintable(name + ": the show first"));
+    QVERIFY(at("Rewind", 2.4) < at("Rewind", 2.25) - 1.0);
+    QVERIFY(qAbs(at("Freeze", 2.3) - at("Freeze", 4.5)) < 0.01);
+    QVERIFY(at("Stutter", 2.6) > at("Stutter", 2.3) + 1.0);
+    QVERIFY(qAbs(at("Stutter", 2.3) - at("Stutter", 2.8)) < 0.1);
+    int echoes = 0, plain = 0;
+    at("Echo", 2.1, &echoes);
+    at("Rewind", 2.1, &plain);
+    QVERIFY2(echoes > plain + 1, qPrintable(QString("%1 lit, %2 without").arg(echoes).arg(plain)));
 }
 
 /* An effect that measures from where it starts has a preview too: a Ring runs

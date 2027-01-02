@@ -274,6 +274,14 @@ a depth line before it is built.
     maker's extra records matter, and name the desks in **File ▸ Import**.
     When it ships, the site's Coming from Eos page drops its untested route
     through the Eos software ("Older ETC and Strand desks").
+13. **Rewind, Freeze, Stutter and Echo** (owner, 2026-12-31, "lets build the
+    rest"; [design](../design/REWIND.md); ROI: a drop or a scare answered by
+    the whole rig from one key, with nothing to program for it; depth:
+    Standard, four names in the effect list, no new model, tab or menu
+    item). The last 8 seconds of light played backwards, held, repeated or
+    echoed. Built on `claude/project-thread-gw59bg`, kept off `next` until
+    0.7 is out. Left: pool `--strict`, `make perf` with a tape running, and
+    a look on real lights.
 
 Ruled out by the owner, 2026-12-24: **Unreal Engine**, built in or as a
 companion. The Rig Overview is good enough for what the app is for.

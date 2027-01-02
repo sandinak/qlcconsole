@@ -75,6 +75,7 @@ add_library(${module_name} SHARED
     teachinglog.cpp teachinglog.h
     teachingglossary.cpp teachingglossary.h
     outputrulekeeper.cpp outputrulekeeper.h
+    outputtape.cpp outputtape.h
     fixturegroup.cpp fixturegroup.h
     gellibrary.cpp gellibrary.h
     function.cpp function.h
