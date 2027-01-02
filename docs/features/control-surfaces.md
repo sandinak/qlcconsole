@@ -2044,7 +2044,7 @@ shows the text.
 | **SAVE** | saves the show |
 | V-Pots | **each strip's own layer, the whole of it** (0.7): pan, a push for tilt; colour after **AUX**, beam after **BUSES** (below: *A layer's V-Pot*). A strip with no Show Tree layer on it (a Build scene's row) leaves its V-Pot to the Encoder bank |
 | jog | the next or previous cue selected **on the screen** (**SHIFT**: song to song); it never GOes and nothing goes live |
-| **MUTE** | the preview's **Mute**, Solo's opposite: the cue plays without that layer (and its child layers), again with it; several may be muted, another cue lets go of them. Nothing in the show changes and nothing is stored; lit while on |
+| **MUTE** | the preview's **Mute**, Solo's opposite: the cue plays without that layer (and its child layers), again with it; several may be muted, another cue lets go of them. The fader keeps its place while its layer is quiet, muted or not the one soloed; its meter is dark. Nothing in the show changes and nothing is stored; lit while on |
 | **PLAY**, **REW**, **STOP**, master | as in Cues: GO, Back, **SHIFT + STOP** the emergency stop, the master the Grand Master |
 | **◀**, **▶** | the previous / next layer opened (as **SEL**); inside a layer, the previous / next light selected |
 | **▼** | **into the open layer**: the faders become its lights, one a fader in the layer's order (below) |

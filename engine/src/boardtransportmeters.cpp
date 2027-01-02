@@ -190,9 +190,7 @@ BoardTransport::MeterSpec BoardTransport::meterSpec(quint32 universe, int strip)
         }
         const quint32 cue = stripCue(universe, strip);
         // Muted, or quiet while another layer is soloed: it plays nothing.
-        if (st->isPreviewMuted(cue, layer))
-            return spec;
-        if (st->previewSoloLayer() != kNone && st->previewedCue() == cue && st->previewSoloLayer() != layer)
+        if (quietInPreview(cue, layer))
             return spec;
         // The lights its V-Pot may turn: none for a hazard's, a curtain's, an opaque one.
         spec.fixtures = layerVPotLights(universe, strip);

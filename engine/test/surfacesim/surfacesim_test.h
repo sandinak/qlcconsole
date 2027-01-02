@@ -312,6 +312,9 @@ private slots:
      *  the chip counts the hits; a strip follows a stage that comes up late. */
     void aCueWithFewerStripsComesBackToItsFirstBank();
     void aStripFollowsALookThatComesUpLate();
+    /** Muted, or quiet while another is soloed, a layer's fader keeps its place;
+     *  heard again it is never read before its lights are back (0% under a lit layer). */
+    void aMutedLayersFaderKeepsItsPlace();
     /** A muted hit's key says it is muted, not that it is on; a hit is named once. */
     void aMutedHitsKeySaysSo();
     void aHazardLayerIsRedAndSafeInDesign();

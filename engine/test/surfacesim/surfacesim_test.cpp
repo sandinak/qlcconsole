@@ -6955,6 +6955,97 @@ void SurfaceSim_Test::aStripFollowsALookThatComesUpLate()
     QTRY_COMPARE_WITH_TIMEOUT(xtStripLine(m_stub, 1).value(0).trimmed(), QStringLiteral("100%"), 2000);
 }
 
+void SurfaceSim_Test::aMutedLayersFaderKeepsItsPlace()
+{
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice xt(m_doc, m_stub, kXTouchPort, u, QStringLiteral("Behringer X-Touch"));
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    ShowTreeController *st = m_doc->showTree();
+    const ShowTree::CueList *list = st->cueList(m_doc->controlMap()->runTabList());
+    QVERIFY(list != nullptr && !list->cues.isEmpty());
+    const quint32 c1 = list->cues.at(0).id;
+    BoardTransport::EditHandler h;
+    h.showCue = [st](quint32 cueId) { st->pickCue(cueId); };
+    bt->setEditHandler(h);
+    const auto letGo = qScopeGuard([bt]() { bt->clearEditHandler(); });
+    QVERIFY(xtKey(xt, kXtAudio));
+    st->pickCue(c1);
+    settle();
+    QCOMPARE(dimLevel(m_doc), 255);         // (it ticks the engine: the stage is as it was till then)
+    auto strip = [this]() { return xtStripLine(m_stub, 1).value(0).trimmed(); };
+    QTRY_COMPARE_WITH_TIMEOUT(strip(), QStringLiteral("100%"), 2000);
+
+    // What the strip says at every look, and where its motor is sent: nowhere.
+    QSet<QString> read;
+    auto watch = [&](int ms) {
+        QElapsedTimer t;
+        t.start();
+        while (t.elapsed() < ms)
+        {
+            settle(20);
+            read << strip();
+        }
+    };
+    auto motor = [this]() {
+        QList<int> out;
+        for (const auto &f : std::as_const(m_stub->m_feedback))
+            if (f.first == 513u)
+                out << int(f.second);
+        return out;
+    };
+    auto stayed = [&]() {
+        return read == QSet<QString>({ QStringLiteral("100%") }) && motor().isEmpty();
+    };
+    auto what = [&]() {
+        QStringList m;
+        for (int v : motor())
+            m << QString::number(v);
+        return QStringLiteral("read %1; motor sent %2").arg(QStringList(read.values()).join(QLatin1Char(' ')), m.join(QLatin1Char(' ')));
+    };
+    // MUTE, and again: dark, then back.
+    m_stub->m_feedback.clear();
+    QVERIFY(xtKey(xt, kXtMute1));
+    QCOMPARE(dimLevel(m_doc), 0);
+    watch(100);
+    bt->refreshAll();                       // anything else that has the board read again
+    watch(100);
+    QVERIFY(xtKey(xt, kXtMute1));
+    watch(300);                             // its lights not back yet
+    QCOMPARE(dimLevel(m_doc), 255);
+    watch(1500);
+    QVERIFY2(stayed(), qPrintable(what()));
+    // Another layer soloed, and again: the same.
+    Fixture *side = new Fixture(m_doc);
+    side->setName(QStringLiteral("Side"));
+    side->setUniverse(0);
+    side->setAddress(40);
+    side->setChannels(1);
+    QVERIFY(m_doc->addFixture(side));
+    FixtureGroup *sides = new FixtureGroup(m_doc);
+    sides->setName(QStringLiteral("Sides"));
+    QVERIFY(m_doc->addFixtureGroup(sides));
+    sides->assignFixture(side->id());
+    ShowTree::Target t;
+    t.groups << sides->id();
+    const quint32 other = st->addLayer(c1, t);
+    st->setLayerLook(c1, other, st->lookForPalette(m_doc->palettes().first()->id()));
+    settle(200);
+    QCOMPARE(dimLevel(m_doc), 255);
+    read.clear();
+    m_stub->m_feedback.clear();
+    st->setPreviewSolo(c1, other);
+    QCOMPARE(dimLevel(m_doc), 0);
+    watch(100);
+    bt->refreshAll();
+    watch(100);
+    st->setPreviewSolo(c1, ShowTree::invalidId());
+    watch(300);
+    QCOMPARE(dimLevel(m_doc), 255);
+    watch(1500);
+    QVERIFY2(stayed(), qPrintable(what()));
+}
+
 void SurfaceSim_Test::aMutedHitsKeySaysSo()
 {
     const quint32 u = plugXTouch(m_doc, m_stub);

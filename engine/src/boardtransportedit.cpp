@@ -646,12 +646,44 @@ void BoardTransport::jogCues(quint32 universe, const SurfaceLayout &l, int steps
  * What the board shows
  *****************************************************************************/
 
+bool BoardTransport::quietInPreview(quint32 cue, quint32 layer) const
+{
+    const ShowTreeController *st = m_doc->showTree();
+    return st != nullptr
+           && (st->isPreviewMuted(cue, layer)
+               || (st->previewSoloLayer() != kNone && st->previewedCue() == cue && st->previewSoloLayer() != layer));
+}
+
+int BoardTransport::layerLevel(quint32 cue, quint32 layer) const
+{
+    const LayerRides *rides = m_doc->controlMap() != nullptr ? m_doc->controlMap()->layerRides() : nullptr;
+    if (rides == nullptr)
+        return -1;
+    const int now = rides->level(layer);
+    if (cue != m_shownCue)
+    {
+        m_shownCue = cue;
+        m_shownLevel.clear();
+    }
+    /* Muted, or quiet while another layer or a hit is soloed: the fader keeps
+       its place, as a muted strip's does in Cues mode. Heard again, its lights
+       take a moment to come back: read at once, every strip said 0% and its
+       motor went down, and stayed there under a lit layer (bench walk
+       2027-01-02). So the place is kept until they are back, or the board
+       has had its last look (kStageLookMs). */
+    const int was = m_shownLevel.value(layer, -1);
+    if (now >= 0 && now < was && !rides->riddenLayers().contains(layer)
+        && (quietInPreview(cue, layer) || m_comingBack.contains(layer)))
+        return was;
+    m_shownLevel.insert(layer, now);
+    return now;
+}
+
 QStringList BoardTransport::layerNames(quint32 universe, QStringList *levels) const
 {
     if (level(universe) != Level::Cue)
         return fixtureNames(universe, levels);      // inside a layer: its lights
     const SurfaceLayout l = layoutOf(universe);
-    LayerRides *rides = m_doc->controlMap() != nullptr ? m_doc->controlMap()->layerRides() : nullptr;
     QStringList names;
     for (int i = 0; i < l.strips().count(); ++i)
     {
@@ -659,7 +691,7 @@ QStringList BoardTransport::layerNames(quint32 universe, QStringList *levels) co
         names << stripName(universe, i);
         if (levels == nullptr)
             continue;
-        const int level = layer != kNone && rides != nullptr ? rides->level(layer) : -1;
+        const int level = layer != kNone ? layerLevel(stripCue(universe, i), layer) : -1;
         /* The strip state's marker (SURFACE_STATE_COLOURS.md §2): its level,
            "62%*" ridden and not stored, "T 0.0.3" tracked in, why there is
            nothing to ride (nothingText()), blank spare. */
@@ -689,7 +721,6 @@ void BoardTransport::layerMotors(quint32 universe)
     }
     const SurfaceLayout l = layoutOf(universe);
     const SurfaceLayout::Strips &s = l.strips();
-    LayerRides *rides = m_doc->controlMap() != nullptr ? m_doc->controlMap()->layerRides() : nullptr;
     for (int i = 0; i < s.count(); ++i)
     {
         const quint32 fader = s.faders.at(i);
@@ -701,7 +732,7 @@ void BoardTransport::layerMotors(quint32 universe)
         const quint32 move = layer == kNone && hit == kNone ? stripMove(universe, i) : kNone;
         const int level = hit != kNone ? qMax(0, hitLevel(hit))
                           : move != kNone ? moveLevel(move)
-                          : layer != kNone && rides != nullptr ? qMax(0, rides->level(layer)) : 0;
+                          : layer != kNone ? qMax(0, layerLevel(stripCue(universe, i), layer)) : 0;
         if (m_sent.value(fk, -1) != level)
         {
             sendMotor(universe, fader, level);

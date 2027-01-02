@@ -202,14 +202,35 @@ BoardTransport::BoardTransport(Doc *doc, QObject *parent)
            (bench walk 2027-01-02, 1 in 4 opens). */
         QTimer *stage = new QTimer(this);
         stage->setSingleShot(true);
-        connect(st, &ShowTreeController::editedCueChanged, this, [this, stage]() {
+        auto look = [this, stage]() {
             m_stageLooks = 0;
             stage->start(kStageLookMs[0]);
+        };
+        connect(st, &ShowTreeController::editedCueChanged, this, [this, look]() {
+            m_quiet.clear();
+            m_comingBack.clear();
+            look();
+        });
+        // A layer muted or soloed out is heard again: looked at the same way (layerLevel()).
+        connect(st, &ShowTreeController::previewChanged, this, [this, st, look]() {
+            const quint32 cue = st->previewedCue();
+            QSet<quint32> quiet;
+            for (quint32 layer : editLayers())
+                if (quietInPreview(cue, layer))
+                    quiet.insert(layer);
+            const QSet<quint32> back = m_quiet - quiet;
+            m_quiet = quiet;
+            if (back.isEmpty())
+                return;
+            m_comingBack += back;
+            look();
         });
         connect(stage, &QTimer::timeout, this, [this, stage, follow]() {
-            follow();
             if (++m_stageLooks < int(std::size(kStageLookMs)))
                 stage->start(kStageLookMs[m_stageLooks]);
+            else
+                m_comingBack.clear();       // whatever it is now
+            follow();
         });
     }
 }

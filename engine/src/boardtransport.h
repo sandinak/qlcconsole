@@ -653,6 +653,11 @@ private:
     bool typeStrip(quint32 universe, const SurfaceLayout &l, int strip);
     QStringList layerNames(quint32 universe, QStringList *levels) const;
     void layerMotors(quint32 universe);
+    /** Layer @a layer of @a cue plays nothing in the preview: muted, or another is soloed. */
+    bool quietInPreview(quint32 cue, quint32 layer) const;
+    /** What @a layer's strip says and its motor goes to: its level on stage;
+     *  quiet in the preview, and while it comes back, the level it had. */
+    int layerLevel(quint32 cue, quint32 layer) const;
     SurfaceLamps::State editLamp(quint32 universe, quint32 channel) const;
     bool ownsInShowTree(quint32 universe, const SurfaceLayout &l, quint32 channel) const;
     QString editJobWords(const SurfaceLayout &l, quint32 channel, Mode in, bool brief) const;
@@ -1028,6 +1033,11 @@ private:
     /** How long after a cue is picked its strips read the stage, each after the last, and how many have. */
     static constexpr int kStageLookMs[] = { 150, 350, 1000 };
     int m_stageLooks = 0;
+    /** layerLevel(): the cue the levels last shown are of, and them by layer. */
+    mutable quint32 m_shownCue = 0xFFFFFFFF;
+    mutable QHash<quint32, int> m_shownLevel;
+    QSet<quint32> m_quiet;          ///< the edited cue's layers quiet in the preview (quietInPreview())
+    QSet<quint32> m_comingBack;     ///< those heard again whose lights may not be up yet
     /** the context of the tracks' connections: one set at a time */
     QObject *m_trackWatch = nullptr;
     static constexpr int kReplugResendMs = 1500;    ///< a replugged board is sent its lights again after this
