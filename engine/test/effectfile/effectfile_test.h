@@ -47,6 +47,7 @@ private:
     QStringList userScripts() const;
     void put(const QString &path, const QByteArray &bytes);
     QByteArray get(const QString &path) const;
+    QStringList lines(const QString &path) const;
     QLCPalette *effect(const QString &scriptPath, const QString &name);
 
     QTemporaryDir *m_home = nullptr;
