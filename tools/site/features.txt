@@ -48,7 +48,7 @@ On the beat | effects.md#on-the-beat | Effects that keep time with the music.
 Speed masters | effects.md#speed-masters | One tap tempo for a group of effects.
 Effect controls on the Virtual Console | effects.md#effect-controls-on-the-virtual-console | Faders and buttons for an effect's size and speed.
 How a look stacks, and the stack checker | effects.md#the-stack-checker | See which layer wins each channel.
-Write your own effect | effects.md#writing-your-own | Scripted RGB Matrix effects.
+Write your own effect | effects.md#writing-your-own | An effect is one short script.
 WLED effects | build.md#wled-effects | Play a WLED device's own effects from the Workbench.
 
 ## The plot, the stage and the 3D view

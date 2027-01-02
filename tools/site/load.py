@@ -45,7 +45,11 @@ NAV = [
             ("Game controllers", "/features/running-the-show/#run-the-show-from-a-game-controller"),
             ("Follow spot", "/features/running-the-show/#the-follow-spot"),
             ("Performance", "/features/performance/")]),
-        ("Effects", "/features/effects/"),
+        ("Effects", "/features/effects/", [
+            ("Built in", "/features/effects/built-in/"),
+            ("QLC+ RGB scripts", "/features/effects/qlc-rgb-scripts/"),
+            ("From WLED", "/features/effects/wled-effects/"),
+            ("Build your own", "/features/effects/build-your-own/")]),
         ("Built on QLC+ 4", "/features/qlc-plus/", [
             ("Three views", "/features/qlc-plus/#three-views-classic-qlc-qlcconsole-everything")]),
         ("Gallery", "/features/gallery/", [
@@ -113,6 +117,8 @@ MENU_SHORT = {
     "/features/running-the-show/": "Run the show",
     "/features/qlc-plus/": "Built on QLC+ 4",
     "/getting-started/": "Learn",
+    "/features/effects/built-in/": "Built in",
+    "/features/effects/wled-effects/": "From WLED",
 }
 
 def _items(entries):

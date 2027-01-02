@@ -83,6 +83,7 @@ The look editor's **WLED** tab runs an effect on the device itself, with
 its palette and the look's colours. Every other fixture in the look runs
 qlcconsole's own copy of it: all 160 of WLED's 1D effects, sound-reactive
 ones too, so the WLEDs and the rest of the rig move together.
+[Try them in your browser](/features/effects/wled-effects/).
 
 In full, in the user guide (also **F1** in the app):
 [WLED output](../../../docs/features/connections.md#wled-output),

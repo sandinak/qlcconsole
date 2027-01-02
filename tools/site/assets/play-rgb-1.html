@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Try an RGB script from QLC+</title>
+<meta name="robots" content="noindex">
+<style>
+:root{color-scheme:dark;--bg:#0d0e12;--pan:#1e1e1e;--ink:#ececec;--dim:#b4b6bd;--line:#34363d;--on:#2f8fe0;--teal:#5cc8c4}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,-apple-system,"SF Pro Text",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Semi Condensed",Inter,sans-serif;font-weight:600;line-height:1.08;margin:0;text-wrap:balance}
+h1{font-size:clamp(26px,3vw,38px)}h2{font-size:clamp(24px,2.4vw,32px)}h3{font-size:25px}
+a{color:#7cc0ff}p{margin:0}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid #8cc8ff;outline-offset:2px}
+main{display:grid;grid-template-columns:minmax(0,1fr) 380px;border-block:1px solid var(--line)}
+.stage{--say:88px;position:relative;background:#0b0c10;min-height:max(470px,min(78vh,calc((100vw - 380px)*.7)));overflow:hidden;user-select:none;-webkit-user-select:none}
+.stage canvas{position:absolute;left:0;top:0;width:100%;height:calc(100% - var(--say));display:block}
+#ov{cursor:crosshair}.drag #ov{touch-action:none}
+.play{position:absolute;right:12px;top:12px;display:flex;gap:8px}
+.play button{min-height:44px;padding:0 14px;border-radius:6px;border:1px solid #6b6e78;background:#15161ae6;cursor:pointer}
+.play button[aria-pressed=true]{background:#3d4048}
+.do{position:absolute;left:12px;top:12px;background:#15161ae6;border:1px solid #6b6e78;border-radius:6px;padding:9px 14px;max-width:calc(100% - 210px);line-height:24px;pointer-events:none}
+.say{position:absolute;left:0;right:0;bottom:0;height:var(--say);padding:10px 18px 0;border-top:1px solid var(--line);font-size:15px;line-height:21px;text-wrap:pretty;pointer-events:none}
+.say b{display:block;font-size:18px;line-height:24px}
+.pan{background:var(--pan);border-left:1px solid var(--line);padding:14px 16px 18px;font-size:14px;line-height:20px}
+.name{font-size:21px;line-height:26px;font-weight:600}.sub{color:#c4c4c4;margin:2px 0 12px;font-size:15px;line-height:21px}
+.grp{border-top:1px solid #444;color:var(--dim);padding:8px 0 4px;font-size:13px}
+.r{display:flex;gap:10px;align-items:center;min-height:44px;padding:4px 0}
+.r>span:first-child,.r>label:first-child{width:92px;flex:none;color:#c4c4c4}
+.r .v{flex:1;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.seg{display:flex;flex:1;flex-wrap:wrap}.seg button{flex:1 1 auto;min-height:38px;border:1px solid #636363;background:#333;cursor:pointer;padding:0 8px;white-space:nowrap;margin:0 -1px -1px 0}
+.seg button[aria-pressed=true]{background:#7b7b7b;color:#fff;font-weight:600}
+.bt{min-height:42px;padding:0 14px;border-radius:5px;border:1px solid #6a6a6a;background:#3a3a3a;cursor:pointer;flex:1 1 40%}.bt:active,.bt[aria-pressed=true]{background:var(--on);border-color:var(--on)}
+.sw{width:35px;height:38px;border-radius:5px;border:2px solid #555;cursor:pointer;padding:0;flex:none}.sw[aria-pressed=true]{border-color:#fff;box-shadow:0 0 0 2px var(--on)}
+.pan input[type=range]{flex:1;accent-color:var(--on);height:36px}
+output{min-width:62px;text-align:right;font-variant-numeric:tabular-nums}
+details.more{border-top:1px solid #444}details.more summary{cursor:pointer;color:var(--teal);min-height:42px;line-height:42px}
+.note{color:#c4c4c4;border-top:1px solid #444;padding-top:10px;margin-top:6px}
+@media(max-width:1000px){main{grid-template-columns:minmax(0,1fr)}.stage{min-height:max(440px,min(70vh,88vw))}.pan{border-left:0;border-top:1px solid var(--line)}}
+@media(max-width:600px){.stage{--say:116px;min-height:0;height:min(56vh,440px);position:sticky;top:0;z-index:2;border-bottom:1px solid var(--line)}.do{top:64px;max-width:calc(100% - 24px);padding:5px 11px;font-size:14px}.say{font-size:13.5px;line-height:18px;padding-inline:14px}.say b{font-size:15.5px;line-height:20px}.play button{padding:0 11px}.stack thead{display:none}.stack tr{display:block;padding-block:10px;border-top:1px solid var(--line)}.stack td{display:block;border:0;padding:2px 0}}
+.stage{--say:64px;min-height:max(430px,min(78vh,calc((100vw - 380px)*.62)))}.stage canvas{touch-action:pan-y;cursor:default}
+.sel{flex:1;min-height:42px;border-radius:4px;background:#4a4a4a;border:1px solid #6a6a6a;padding:0 6px;max-width:100%;font-size:16px}
+input[type=range]{touch-action:pan-y}.sw{flex:1 1 20px;width:auto;min-width:0}.r .v{gap:5px}.nav .bt{flex:1 1 0}
+@media(max-width:1000px){.stage{min-height:max(340px,min(60vh,70vw))}}
+@media(max-width:600px){.stage{--say:78px;min-height:0;height:330px}.say{font-size:14px}}
+</style></head><body>
+<main><div class="stage" id="stage"><canvas id="ov" role="img"></canvas>
+<div class="play"><button id="play">Pause</button></div>
+<div class="say"><span id="say"></span></div></div>
+<div class="pan"><h2 class="name" id="nm"></h2><p class="sub" id="sub"></p><div class="r"><label for="pick">Script</label><div class="v"><select class="sel" id="pick"></select></div></div>
+<div class="r nav"><span></span><div class="v"><button class="bt" id="prev">Previous</button><button class="bt" id="next">Next</button></div></div><div id="ctl"></div></div></main>
+<script>
+// The RGB scripts that come from QLC+ (resources/rgbscripts), put in by build.py.
+const SC={};
+SC['alternate']=()=>{
+{{SCRIPT:resources/rgbscripts/alternate.js}}
+return testAlgo};
+SC['balls']=()=>{
+{{SCRIPT:resources/rgbscripts/balls.js}}
+return testAlgo};
+SC['blinder']=()=>{
+{{SCRIPT:resources/rgbscripts/blinder.js}}
+return testAlgo};
+SC['circles']=()=>{
+{{SCRIPT:resources/rgbscripts/circles.js}}
+return testAlgo};
+SC['circular']=()=>{
+{{SCRIPT:resources/rgbscripts/circular.js}}
+return testAlgo};
+SC['evenodd']=()=>{
+{{SCRIPT:resources/rgbscripts/evenodd.js}}
+return testAlgo};
+SC['fill']=()=>{
+{{SCRIPT:resources/rgbscripts/fill.js}}
+return testAlgo};
+SC['fillfromcenter']=()=>{
+{{SCRIPT:resources/rgbscripts/fillfromcenter.js}}
+return testAlgo};
+SC['fillunfill']=()=>{
+{{SCRIPT:resources/rgbscripts/fillunfill.js}}
+return testAlgo};
+SC['fillunfillfromcenter']=()=>{
+{{SCRIPT:resources/rgbscripts/fillunfillfromcenter.js}}
+return testAlgo};
+SC['fillunfillsquaresfromcenter']=()=>{
+{{SCRIPT:resources/rgbscripts/fillunfillsquaresfromcenter.js}}
+return testAlgo};
+SC['fireworks']=()=>{
+{{SCRIPT:resources/rgbscripts/fireworks.js}}
+return testAlgo};
+SC['flyingobjects']=()=>{
+{{SCRIPT:resources/rgbscripts/flyingobjects.js}}
+return testAlgo};
+SC['gradient']=()=>{
+{{SCRIPT:resources/rgbscripts/gradient.js}}
+return testAlgo};
+SC['lines']=()=>{
+{{SCRIPT:resources/rgbscripts/lines.js}}
+return testAlgo};
+SC['marquee']=()=>{
+{{SCRIPT:resources/rgbscripts/marquee.js}}
+return testAlgo};
+SC['noise']=()=>{
+{{SCRIPT:resources/rgbscripts/noise.js}}
+return testAlgo};
+SC['onebyone']=()=>{
+{{SCRIPT:resources/rgbscripts/onebyone.js}}
+return testAlgo};
+SC['opposite']=()=>{
+{{SCRIPT:resources/rgbscripts/opposite.js}}
+return testAlgo};
+SC['plasma']=()=>{
+{{SCRIPT:resources/rgbscripts/plasma.js}}
+return testAlgo};
+SC['randomcolumn']=()=>{
+{{SCRIPT:resources/rgbscripts/randomcolumn.js}}
+return testAlgo};
+SC['randomfillcolumn']=()=>{
+{{SCRIPT:resources/rgbscripts/randomfillcolumn.js}}
+return testAlgo};
+SC['randomfillrow']=()=>{
+{{SCRIPT:resources/rgbscripts/randomfillrow.js}}
+return testAlgo};
+SC['randomfillsingle']=()=>{
+{{SCRIPT:resources/rgbscripts/randomfillsingle.js}}
+return testAlgo};
+SC['randompixelperrow']=()=>{
+{{SCRIPT:resources/rgbscripts/randompixelperrow.js}}
+return testAlgo};
+SC['randompixelperrowmulticolor']=()=>{
+{{SCRIPT:resources/rgbscripts/randompixelperrowmulticolor.js}}
+return testAlgo};
+SC['randomrow']=()=>{
+{{SCRIPT:resources/rgbscripts/randomrow.js}}
+return testAlgo};
+SC['randomsingle']=()=>{
+{{SCRIPT:resources/rgbscripts/randomsingle.js}}
+return testAlgo};
+SC['sinewave']=()=>{
+{{SCRIPT:resources/rgbscripts/sinewave.js}}
+return testAlgo};
+SC['snowbubbles']=()=>{
+{{SCRIPT:resources/rgbscripts/snowbubbles.js}}
+return testAlgo};
+SC['squares']=()=>{
+{{SCRIPT:resources/rgbscripts/squares.js}}
+return testAlgo};
+SC['squaresfromcenter']=()=>{
+{{SCRIPT:resources/rgbscripts/squaresfromcenter.js}}
+return testAlgo};
+SC['starfield']=()=>{
+{{SCRIPT:resources/rgbscripts/starfield.js}}
+return testAlgo};
+SC['stripes']=()=>{
+{{SCRIPT:resources/rgbscripts/stripes.js}}
+return testAlgo};
+SC['stripesfromcenter']=()=>{
+{{SCRIPT:resources/rgbscripts/stripesfromcenter.js}}
+return testAlgo};
+SC['strobe']=()=>{
+{{SCRIPT:resources/rgbscripts/strobe.js}}
+return testAlgo};
+SC['verticalfall']=()=>{
+{{SCRIPT:resources/rgbscripts/verticalfall.js}}
+return testAlgo};
+SC['waves']=()=>{
+{{SCRIPT:resources/rgbscripts/waves.js}}
+return testAlgo};
+</script>
+<script>
+{
+const $=q=>document.getElementById(q),TAU=Math.PI*2,cl=(v,a=0,b=1)=>Math.min(b,Math.max(a,v)),ov=$('ov'),cx=ov.getContext('2d');
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
+const COL={red:0xff140a,amber:0xff8c14,white:0xfff4e6,green:0x14e63c,cyan:0x00d2ff,blue:0x1432ff,pink:0xff288c};
+const css=c=>'rgb('+(c>>16&255)+','+(c>>8&255)+','+(c&255)+')';
+const line=(l,v,f)=>`<div class="r">${f?`<label for="${f}">${l}</label>`:`<span>${l}</span>`}<div class="v">${v}</div></div>`;
+const sws=(i,on,none)=>(none?`<button class="bt" style="flex:1 1 100%;min-height:36px" data-c="${i}" data-n="" aria-pressed="${!on}">${none}</button>`:'')+Object.keys(COL).map(n=>`<button class="sw" data-c="${i}" data-n="${n}" aria-pressed="${on==n}" title="${n}" aria-label="${n}" style="background:${css(COL[n])}"></button>`).join('');
+const size=()=>{const R=ov.getBoundingClientRect(),d=Math.min(2,devicePixelRatio||1),w=Math.round(R.width*d),h=Math.round(R.height*d);if(ov.width!=w||ov.height!=h){ov.width=w;ov.height=h}cx.clearRect(0,0,w,h);return[w,h,d]};
+const led=(x,y,r,c)=>{const a=c>>16&255,b=c>>8&255,g=c&255,m=Math.max(a,b,g);cx.fillStyle='#22252c';cx.beginPath();cx.arc(x,y,r,0,TAU);cx.fill();if(m<4)return;
+ const k=255/m,al=Math.pow(m/255,.6),f=`${a*k|0},${b*k|0},${g*k|0}`;cx.fillStyle=`rgba(${f},${al*.22})`;cx.beginPath();cx.arc(x,y,r*1.9,0,TAU);cx.fill();cx.fillStyle=`rgba(${f},${al})`;cx.beginPath();cx.arc(x,y,r,0,TAU);cx.fill()};
+let playing=true,last=0,seen=true;
+const start=()=>{const loop=n=>{if(!playing)return;if(!seen){last=0;setTimeout(()=>requestAnimationFrame(loop),200);return}step(last?Math.min(.05,(n-last)/1000):.016);last=n;show();requestAnimationFrame(loop)};
+ $('play').onclick=()=>{playing=!playing;$('play').textContent=playing?'Pause':'Play';if(playing){last=0;requestAnimationFrame(loop)}};
+ new ResizeObserver(()=>show()).observe($('stage'));new IntersectionObserver(e=>{seen=e[e.length-1].isIntersecting;last=0}).observe($('stage'));
+ const tall=()=>parent.postMessage({qcPlay:Math.ceil(document.body.getBoundingClientRect().height)},'*');new ResizeObserver(tall).observe(document.body);tall();
+ if(window.PLAYSTEP)playing=false;else requestAnimationFrame(loop)};
+const wanted=window.PLAY||new URLSearchParams(location.search).get('p')||'';
+window.qcStep=(dt,n=1)=>{for(let i=0;i<n;i++)step(dt);show()};
+
+// As the app's RGB Matrix plays them: a grid, a step at a time, and the first
+// colour fading to the second over the steps (scripts of version 3 take the colours themselves).
+const W=32,H=16,IDS=Object.keys(SC);
+const SET={plasma:{presetIndex:'Ocean'},marquee:{marquee:'Forward'}};
+let id,al,cols,dur=100,acc=0,stepN=0,map=[];
+const props=()=>(al.properties||[]).map(p=>Object.fromEntries(p.split('|').map(x=>{const i=x.indexOf(':');return[x.slice(0,i).trim(),x.slice(i+1).trim()]})));
+const count=()=>Math.max(1,Math.round(al.rgbMapStepCount(W,H))||1);
+const give=()=>{if(al.apiVersion>=3)al.rgbMapSetColors(cols.filter(Boolean).map(n=>COL[n]))};
+const render=()=>{const n=count(),a=COL[cols[0]],b=cols[1]&&al.acceptColors!=1?COL[cols[1]]:a;stepN=(stepN%n+n)%n;
+ let c=a;if(al.apiVersion<3&&n>1)c=[16,8,0].reduce((s,k)=>s|Math.round((a>>k&255)+((b>>k&255)-(a>>k&255))*stepN/(n-1))<<k,0);
+ map=al.rgbMap(W,H,c,stepN)};
+const step=dt=>{acc+=dt*1000;let k=0;while(acc>=dur&&k++<4){acc-=dur;stepN++;render()}if(k>4)acc=0};
+const show=()=>{const [w,h,d]=size();if(!w)return;const u=Math.min(w*.95/W,(h-(window.CLIP?20:w<700*d?70:84)*d)/H),x0=(w-u*W)/2,y0=(h-u*H)/2+(window.CLIP?0:24*d);cx.fillStyle='#15171c';cx.fillRect(x0-u*.3,y0-u*.3,u*(W+.6),u*(H+.6));
+ for(let y=0;y<H;y++)for(let x=0;x<W;x++)led(x0+(x+.5)*u,y0+(y+.5)*u,u*.37,(map[y]&&map[y][x]||0)&0xffffff)};
+const many=()=>al.acceptColors==null?2:al.acceptColors;
+const panel=()=>{let h='';const n=many();for(let i=0;i<Math.min(n,al.apiVersion>=3?n:2);i++)h+=line(n>1?'Colour '+(i+1):'Colour',sws(i,cols[i],i?'None':''));
+ h+=line('Step time',`<input type="range" id="c_dur" data-d min="40" max="500" step="10" value="${dur}"><output id="o_dur">${dur} ms</output>`,'c_dur');
+ props().forEach((p,i)=>{const v=al[p.read]();const a=p.values.split(',');h+=p.type=='list'?line(esc(p.display),`<select class="sel" id="p${i}" data-p="${i}">${a.map(o=>`<option${o==v?' selected':''}>${esc(o)}</option>`).join('')}</select>`,'p'+i):line(esc(p.display),`<input type="range" id="p${i}" data-p="${i}" min="${a[0]}" max="${a[1]}" step="1" value="${v}"><output id="o${i}">${v}</output>`,'p'+i)});
+ $('ctl').innerHTML=h;$('nm').textContent=al.name;$('sub').textContent='Written for QLC+ by '+(al.author||'').replace(/\+/g,' and ').replace(/, /g,' and ')+'.';$('pick').value=id;ov.setAttribute('aria-label','A drawn wall of 32 by 16 pixels playing '+al.name);
+ $('say').textContent='QLC+\'s own script, playing on a drawn wall of 32 by 16 pixels.'};
+const pick=k=>{id=SC[k]?k:'waves';al=SC[id]();cols=['cyan',id=='balls'||id=='plasma'||id=='alternate'?'pink':'','','',''];if(al.apiVersion>=3)cols=['cyan','pink','amber','',''];dur=({plasma:60,strobe:500,alternate:500,evenodd:500,blinder:400,randomsingle:200,randomrow:250,randomcolumn:250,opposite:150,marquee:120})[id]||90;
+ for(const p of props())if(SET[id]&&SET[id][p.name])al[p.write](SET[id][p.name]);give();stepN=0;acc=0;for(let i=0;i<12;i++){stepN=i;render()}panel();show()};
+$('pick').innerHTML=IDS.map(k=>[SC[k]().name,k]).sort((a,b)=>a[0].localeCompare(b[0])).map(([n,k])=>`<option value="${k}">${esc(n)}</option>`).join('');
+const go=d=>{const o=[...$('pick').options],i=o.findIndex(x=>x.value==id);pick(o[(i+d+o.length)%o.length].value)};
+$('pick').onchange=e=>pick(e.target.value);$('next').onclick=()=>go(1);$('prev').onclick=()=>go(-1);
+$('ctl').onclick=e=>{const b=e.target.closest('button');if(!b)return;cols[+b.dataset.c]=b.dataset.n;give();render();panel();$('ctl').querySelector(`[data-c="${b.dataset.c}"][data-n="${b.dataset.n}"]`)?.focus({preventScroll:true});show()};
+$('ctl').oninput=e=>{const t=e.target;if('d' in t.dataset){dur=+t.value;$('o_dur').textContent=dur+' ms';return}const p=props()[+t.dataset.p];if(!p)return;al[p.write](p.type=='list'?t.value:+t.value);if(p.type!='list')$('o'+t.dataset.p).textContent=t.value;give();render();if(p.type=='list'){const f=t.id;panel();$(f).focus({preventScroll:true})}show()};
+pick(wanted);start();
+
+}
+</script></body></html>
