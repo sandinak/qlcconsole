@@ -553,6 +553,24 @@ void BoardTransport::checkOpenLevel(quint32 universe)
     }
 }
 
+void BoardTransport::checkBank(quint32 universe)
+{
+    /* On the second bank a cue with fewer layers was picked: all eight strips
+       went blank, as if the board had died, until BANK ◀ (bench walk
+       2027-01-02). Build mode does the same in buildChanged(). */
+    const int at = m_layerOffset.value(universe, 0);
+    if (at == 0 || mode(universe) != ShowTree || level(universe) != Level::Cue)
+        return;
+    const int count = editCount(universe);
+    if (count == 0 || at < count)       // nothing picked yet: a board back after a power cycle keeps its bank
+        return;
+    m_layerOffset.insert(universe, 0);
+    for (const quint64 k : m_pickedUp.values())
+        if (quint32(k >> 32) == universe)
+            m_pickedUp.remove(k);
+    note(universe, tr("Bank: back to the first (this cue has %1)").arg(count));
+}
+
 bool BoardTransport::pressNavKey(quint32 universe, const SurfaceLayout &l, quint32 channel)
 {
     auto is = [&l, channel](const char *k) { return channel == l.transportKey(QLatin1String(k)); };

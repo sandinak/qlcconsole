@@ -15577,6 +15577,21 @@ void ShowTreeView_Test::theContextBarSaysWhatIsInEditAndOnStage()
     QTRY_COMPARE(view.contextEditingRole(), int(StateColours::Muted));
     QCOMPARE(editing->text(), QString::fromUtf8("EDITING · NOT ON STAGE"));
     QVERIFY(!bar->findChild<QToolButton *>("stCueScreensOnly")->isEnabled());
+
+    /* The run moves on, the same cue selected: STAGE goes with it (bench walk
+       2027-01-02: it kept naming the cue before the last GO or Back). */
+    const quint32 c3 = st->addCue(list, 1, "Finale");
+    QVERIFY(view.selectNode(c3));
+    for (const char *live : { "Opening", "Ballad" })
+    {
+        const int at = qstrcmp(live, "Opening") == 0 ? 0 : 1;
+        QVERIFY(m_doc->showControl()->execute({ ShowControl::Go, st->cueNumber(*st->listOfCue(c1), at), QString() }));
+        settleDmx(m_doc);
+        QTRY_COMPARE(st->runningCue(list), at == 0 ? c1 : c2);
+        view.refreshLiveCues();
+        QVERIFY(stage->isVisible());
+        QVERIFY2(stage->text().contains(live), qPrintable(stage->text()));
+    }
     m_doc->setMode(Doc::Design);
 }
 

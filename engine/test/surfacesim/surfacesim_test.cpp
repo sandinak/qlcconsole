@@ -6877,6 +6877,139 @@ void SurfaceSim_Test::aCuesHitsAreYellowStripsAfterItsLayers()
     settle();
 }
 
+void SurfaceSim_Test::aCueWithFewerStripsComesBackToItsFirstBank()
+{
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice xt(m_doc, m_stub, kXTouchPort, u, QStringLiteral("Behringer X-Touch"));
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    ShowTreeController *st = m_doc->showTree();
+    const ShowTree::CueList *list = st->cueList(m_doc->controlMap()->runTabList());
+    QVERIFY(list != nullptr && list->cues.size() >= 2);
+    const quint32 c1 = list->cues.at(0).id, c2 = list->cues.at(1).id;
+    const int own = int(list->cues.at(0).layers.size());
+    // Cue 1's strips: its layers, then nine hits. Two banks; cue 2 has one.
+    QList<quint32> hits;
+    for (int i = 0; i < 9; ++i)
+        hits << st->addHit(ShowTree::HitScope::Cue, c1, QStringLiteral("Hit %1").arg(i + 1));
+    BoardTransport::EditHandler h;
+    h.showCue = [st](quint32 cueId) { st->pickCue(cueId); };
+    bt->setEditHandler(h);
+    const auto letGo = qScopeGuard([bt]() { bt->clearEditHandler(); });
+    QVERIFY(xtKey(xt, kXtAudio));
+    st->pickCue(c1);
+    settle();
+    bt->refreshAll();
+    settle();
+    const int kBankRight = 47, kBankLeft = 46;
+    QCOMPARE(xt.lamp(128u + kBankRight), 127);
+    QVERIFY(xtKey(xt, kBankRight));
+    settle();
+    QCOMPARE(bt->stripHit(u, 0), hits.at(8 - own));
+
+    // Cue 2 picked on the screen: its strips, not eight blank ones.
+    st->pickCue(c2);
+    settle();
+    bt->refreshAll();
+    settle();
+    QVERIFY(bt->stripLayer(u, 0) != ShowTree::invalidId());
+    QVERIFY2(!xtStripLine(m_stub, 0).value(0).trimmed().isEmpty(), qPrintable(xtStripLine(m_stub, 0).join(QLatin1Char('|'))));
+    QCOMPARE(xt.lamp(128u + kBankLeft), 0);
+    // A cue as long as the last one keeps the bank.
+    st->pickCue(c1);
+    settle();
+    QVERIFY(xtKey(xt, kBankRight));
+    settle();
+    st->pickCue(hits.first());
+    settle();
+    st->pickCue(c1);
+    settle();
+    bt->refreshAll();
+    settle();
+    QCOMPARE(bt->stripHit(u, 0), hits.at(8 - own));
+    // The chip counts every strip, not the layers alone ("layers 9-1").
+    QVERIFY2(bt->chipText(u).contains(QStringLiteral("9-%1").arg(own + 9)), qPrintable(bt->chipText(u)));
+}
+
+void SurfaceSim_Test::aStripFollowsALookThatComesUpLate()
+{
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice xt(m_doc, m_stub, kXTouchPort, u, QStringLiteral("Behringer X-Touch"));
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    ShowTreeController *st = m_doc->showTree();
+    const ShowTree::CueList *list = st->cueList(m_doc->controlMap()->runTabList());
+    QVERIFY(list != nullptr && !list->cues.isEmpty());
+    const quint32 c1 = list->cues.at(0).id;
+    BoardTransport::EditHandler h;
+    h.showCue = [st](quint32 cueId) { st->pickCue(cueId); };
+    bt->setEditHandler(h);
+    const auto letGo = qScopeGuard([bt]() { bt->clearEditHandler(); });
+    QVERIFY(xtKey(xt, kXtAudio));
+    settle();
+    // A big show's first pick: its looks reach the stage after the first look at it.
+    st->pickCue(c1);
+    settle(250);
+    QCOMPARE(xtStripLine(m_stub, 1).value(0).trimmed(), QStringLiteral("0%"));
+    QCOMPARE(dimLevel(m_doc), 255);
+    QTRY_COMPARE_WITH_TIMEOUT(xtStripLine(m_stub, 1).value(0).trimmed(), QStringLiteral("100%"), 2000);
+}
+
+void SurfaceSim_Test::aMutedHitsKeySaysSo()
+{
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice xt(m_doc, m_stub, kXTouchPort, u, QStringLiteral("Behringer X-Touch"));
+    ControlMap *cm = m_doc->controlMap();
+    BoardTransport *bt = cm->transport();
+    ShowTreeController *st = m_doc->showTree();
+    const ShowTree::CueList *list = st->cueList(cm->runTabList());
+    QVERIFY(list != nullptr && !list->cues.isEmpty());
+    const quint32 c1 = list->cues.at(0).id;
+    const int hs = int(list->cues.at(0).layers.size());
+    const ShowTree::Target t = list->cues.at(0).layers.first().target;
+    const quint32 full = m_doc->palettes().first()->id();
+    const quint32 hit = st->addHit(ShowTree::HitScope::Cue, c1, QString());     // no name: "H1"
+    st->setLayerLook(hit, st->addLayer(hit, t), st->lookForPalette(full));
+    Function *f = m_doc->function(st->lookFunction(hit));
+    QVERIFY(f != nullptr);
+    BoardTransport::EditHandler h;
+    h.showCue = [st](quint32 cueId) { st->pickCue(cueId); };
+    bt->setEditHandler(h);
+    const auto letGo = qScopeGuard([bt]() { bt->clearEditHandler(); });
+    QVERIFY(xtKey(xt, kXtAudio));
+    st->pickCue(c1);
+    settle();
+    QCOMPARE(dimLevel(m_doc), 255);
+    bt->refreshAll();
+    settle();
+    QCOMPARE(bt->stripHit(u, hs), hit);
+
+    QSignalSpy said(bt, &BoardTransport::said);
+    QSignalSpy fired(cm, &ControlMap::fired);
+    QVERIFY(xtKey(xt, kXtMute1 + hs));
+    settle();
+    QVERIFY2(lastSaid(said).contains(QStringLiteral("H1 cut")) && !lastSaid(said).contains(QStringLiteral("H1 H1")),
+             qPrintable(lastSaid(said)));
+    // MARKER is the cue's first hit: nothing plays, and the footer doesn't say it does.
+    QVERIFY(xtKey(xt, kXtMarker));
+    settle();
+    QVERIFY(!f->isRunning());
+    QVERIFY2(lastSaid(fired).contains(QStringLiteral("muted")) && !lastSaid(fired).contains(QStringLiteral("is on")),
+             qPrintable(lastSaid(fired)));
+    // MUTE again: it plays, and says so.
+    QVERIFY(xtKey(xt, kXtMute1 + hs));
+    settle();
+    fired.clear();
+    QVERIFY(xt.noteOn(1, kXtMarker, 127));
+    settle();
+    QCOMPARE(dimLevel(m_doc), 255);
+    QVERIFY(f->isRunning());
+    QVERIFY2(lastSaid(fired).contains(QStringLiteral("is on")), qPrintable(lastSaid(fired)));
+    QVERIFY(xt.noteOn(1, kXtMarker, 0));
+    settle();
+}
+
 /* 0.7 review E4 (12-29): a hit's level tried on its fader and not stored
    stayed set when the selection moved on. The next ENTER, in whatever cue was
    open by then, wrote it into the hit of the cue left behind. As a layer's

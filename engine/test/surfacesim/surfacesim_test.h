@@ -307,6 +307,13 @@ private slots:
     /** 0.7 review E4: a hit's level tried on its fader and not stored lets go
      *  with its cue (or the board's mode): ENTER in the next cue never writes it. */
     void aHitsTriedLevelLetsGoWithItsCue();
+    /** The bench walk, 2027-01-02 (build 9036): a cue with
+     *  fewer strips than the bank starts at shows its first bank, never blank;
+     *  the chip counts the hits; a strip follows a stage that comes up late. */
+    void aCueWithFewerStripsComesBackToItsFirstBank();
+    void aStripFollowsALookThatComesUpLate();
+    /** A muted hit's key says it is muted, not that it is on; a hit is named once. */
+    void aMutedHitsKeySaysSo();
     void aHazardLayerIsRedAndSafeInDesign();
     void aCuesTargetMovesAreStripsAfterItsHits();
     void onlyAColourBoardIsSentStripColours();

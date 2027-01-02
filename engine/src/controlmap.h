@@ -1317,6 +1317,8 @@ private:
     /** Every value heard while learning: what learnSawFader() and
      *  learnSawLatching() read. */
     void observeLearn(quint64 k, uchar value);
+    /** What the footer says of a hit fired by a key: on, or muted on its strip (Design). */
+    QString hitOnText(quint32 hitId, const QString &what, bool overPreview) const;
     /** Starts, stops or toggles (start: 1, stop: 0, toggle: -1) a function. */
     void actOnFunction(quint32 fid, int how, const QString &what, quint32 hitId = 0xFFFFFFFF);
     void goList(const Binding &b, bool stop);

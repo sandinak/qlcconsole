@@ -2135,6 +2135,14 @@ void ControlMap::release(const Binding &b)
     }
 }
 
+QString ControlMap::hitOnText(quint32 hitId, const QString &what, bool overPreview) const
+{
+    // A hit cut by its strip's MUTE takes the key and stays dark: say that, not "is on".
+    if (m_doc->mode() == Doc::Design && m_doc->showTree() != nullptr && m_doc->showTree()->isPreviewHitMuted(hitId))
+        return tr("%1 is muted on its strip: nothing plays. Press MUTE there again.").arg(what);
+    return overPreview ? tr("%1 is on, over the cue in preview").arg(what) : tr("%1 is on").arg(what);
+}
+
 void ControlMap::actOnFunction(quint32 fid, int how, const QString &what, quint32 hitId)
 {
     Function *f = fid == 0xFFFFFFFF ? nullptr : m_doc->function(fid);
@@ -2148,7 +2156,7 @@ void ControlMap::actOnFunction(quint32 fid, int how, const QString &what, quint3
         ShowTreeController *st = m_doc->showTree();
         if (hitId != 0xFFFFFFFF && st != nullptr && st->fireHitOverPreview(hitId))
         {
-            emit fired(tr("%1 is on, over the cue in preview").arg(what));
+            emit fired(hitOnText(hitId, what, true));
             return;
         }
         f->start(m_doc->masterTimer(), FunctionParent::controlMap());

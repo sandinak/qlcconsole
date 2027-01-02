@@ -1702,6 +1702,8 @@ private:
     /** The pages' Play / Solo say what plays (Design), greyed in Operate;
      *  the context bar (C) says what is in edit and what is on stage. */
     void updatePageRig();
+    /** "STAGE: LIVE …", on the page while the stage shows another cue. */
+    void updateStageLine();
     /** C: the words of the bar's EDITING line, its role and the STAGE line
      *  (empty: the stage shows what is in edit). */
     QString contextEditingText() const;

@@ -19919,6 +19919,7 @@ void ShowTreeView::markLiveRows()
         return;
     const QSet<quint32> fresh = live - m_liveCues;
     m_liveCues = live;
+    updateStageLine();          // "STAGE: LIVE …" on the page follows each GO and Back
     if (m_tree == nullptr)
         return;
     m_tree->viewport()->update();

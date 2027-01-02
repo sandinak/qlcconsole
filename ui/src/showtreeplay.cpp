@@ -851,6 +851,17 @@ QString ShowTreeView::fireHitKey() const
     return any;
 }
 
+void ShowTreeView::updateStageLine()
+{
+    const QString stage = contextStageText();
+    for (const ContextBar &cb : std::as_const(m_contextBars))
+    {
+        if (cb.stage->text() != stage)
+            cb.stage->setText(stage);
+        cb.stage->setVisible(!stage.isEmpty());
+    }
+}
+
 void ShowTreeView::updatePageRig()
 {
     if (m_st.isNull() || m_tree == nullptr)
@@ -897,11 +908,8 @@ void ShowTreeView::updatePageRig()
         // Operate never previews: the choice is Design's.
         cb.onStage->setEnabled(design);
         cb.screens->setEnabled(design);
-        const QString stage = contextStageText();
-        if (cb.stage->text() != stage)
-            cb.stage->setText(stage);
-        cb.stage->setVisible(!stage.isEmpty());
     }
+    updateStageLine();
     refreshPageInfo();
     for (QToolButton *play : std::as_const(m_pagePlay))
     {

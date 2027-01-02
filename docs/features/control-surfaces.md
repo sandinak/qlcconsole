@@ -2000,7 +2000,8 @@ rings stay dark). What differs:
 **AUDIO TRACK** puts the cue selected in the **Show Tree** on the strips, to edit
 it from the board: one layer a strip, in the tree's order, eight at a time
 (**BANK** and **CHANNEL** move them by eight and one; the chip says
-*X-Touch: Show Tree · layers 1-8*, or *select a cue*). The two-letter display
+*X-Touch: Show Tree · layers 1-8*, or *select a cue*). A cue too short for the
+bank you are on opens at its first. The two-letter display
 says **ST**; each scribble strip names its layer over the level it plays.
 
 **What a strip's colour and lower line say** (0.7, one mapping for every

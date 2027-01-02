@@ -195,9 +195,21 @@ BoardTransport::BoardTransport(Doc *doc, QObject *parent)
         // A key given Fire Hit, or one that lost it: whether a strip names the next hit.
         if (ControlMap *cm = qobject_cast<ControlMap *>(parent))
             connect(cm, &ControlMap::bindingsChanged, this, follow);
-        // The new cue reaches the stage a frame or two after it is picked: the motors once more then.
-        connect(st, &ShowTreeController::editedCueChanged, this, [this, follow]() {
-            QTimer::singleShot(150, this, follow);
+        /* The new cue reaches the stage a frame or two after it is picked: the
+           motors once more then. Later still on a big show's first pick (its
+           page is built, its looks start): read once at 150 ms, a strip said
+           0% with its motor down under a lit layer until something else moved
+           (bench walk 2027-01-02, 1 in 4 opens). */
+        QTimer *stage = new QTimer(this);
+        stage->setSingleShot(true);
+        connect(st, &ShowTreeController::editedCueChanged, this, [this, stage]() {
+            m_stageLooks = 0;
+            stage->start(kStageLookMs[0]);
+        });
+        connect(stage, &QTimer::timeout, this, [this, stage, follow]() {
+            follow();
+            if (++m_stageLooks < int(std::size(kStageLookMs)))
+                stage->start(kStageLookMs[m_stageLooks]);
         });
     }
 }
@@ -594,7 +606,7 @@ QString BoardTransport::modeText(quint32 universe) const
         return speedModeText(universe);
     if (mode(universe) == ShowTree)
     {
-        const int count = int(editLayers().size());
+        const int count = editCount(universe);      // its hits and target moves have strips too
         if (editCue() == 0xFFFFFFFF)
             return tr("Show Tree · select a cue");
         if (count == 0)
@@ -613,9 +625,8 @@ QString BoardTransport::modeText(quint32 universe) const
         if (level(universe) == Level::Layer)
         {
             // Inside a layer: its lights on the faders, said where you are.
-            const int lights = editCount(universe);
             return tr("%1 · %2 · lights %3-%4").arg(tr("Show Tree"), layerName(openLayer(universe)))
-                .arg(first).arg(qMin(lights, first + n - 1));
+                .arg(first).arg(qMin(count, first + n - 1));
         }
         return tr("%1 · layers %2-%3").arg(tr("Show Tree")).arg(first).arg(qMin(count, first + n - 1));
     }
@@ -1879,6 +1890,7 @@ void BoardTransport::refresh(quint32 universe)
        Nothing here changes the tree (checkOpenLevel() keeps a jog's swap). */
     const ShowTreeController::ReadCache once(m_doc->showTree());
     checkOpenLevel(universe);
+    checkBank(universe);
     stripLights(universe);
     stripNames(universe);
     refreshDisplay(universe);

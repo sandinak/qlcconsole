@@ -243,11 +243,9 @@ void BoardTransport::moveHitFader(quint32 universe, const SurfaceLayout &l, int 
     m_hitCue = hitsCue();
     if (first)
     {
-        note(universe, tr("Fader %1: hit %2 %3 set, not fired (ENTER stores it)")
-                           .arg(strip + 1).arg(st->hitNumber(hit), st->hitName(hit)));
-        emit said(tr("%1: %2 %3 at %4%: set, not fired. ENTER stores it; SOLO plays it to see.")
-                      .arg(l.shortName(), st->hitNumber(hit), st->hitName(hit))
-                      .arg(qRound(value * 100.0 / 255.0)));
+        note(universe, tr("Fader %1: hit %2 set, not fired (ENTER stores it)").arg(strip + 1).arg(st->hitName(hit)));
+        emit said(tr("%1: %2 at %3%: set, not fired. ENTER stores it; SOLO plays it to see.")
+                      .arg(l.shortName(), st->hitName(hit)).arg(qRound(value * 100.0 / 255.0)));
     }
     refresh(universe);
 }
@@ -275,7 +273,7 @@ void BoardTransport::dropHitRides(const QString &reason)
     QStringList names;
     for (auto it = rides.constBegin(); it != rides.constEnd(); ++it)
         if (isHitId(st, it.key()) && hitLevel(it.key()) != it.value())
-            names << (st->hitNumber(it.key()) + QLatin1Char(' ') + st->hitName(it.key())).trimmed();
+            names << st->hitName(it.key());
     names.sort();
     ridesDropped(names, reason);
 }
@@ -329,11 +327,11 @@ bool BoardTransport::storeHitRides(QStringList *notes, QStringList *refused)
                     levels << r;
                 }
         QString why;
-        const QString name = st != nullptr ? st->hitNumber(hit) + QLatin1Char(' ') + st->hitName(hit) : QString();
+        const QString name = st != nullptr ? st->hitName(hit) : QString();
         if (live != nullptr && !levels.isEmpty() && live->storeRide(hit, levels, &why, true))
-            *notes << tr("%1 stored at %2%.").arg(name.trimmed()).arg(qRound(it.value() * 100.0 / 255.0));
+            *notes << tr("%1 stored at %2%.").arg(name).arg(qRound(it.value() * 100.0 / 255.0));
         else
-            *refused << (why.isEmpty() ? tr("%1 not stored.").arg(name.trimmed()) : why);
+            *refused << (why.isEmpty() ? tr("%1 not stored.").arg(name) : why);
     }
     return true;
 }
@@ -344,7 +342,7 @@ void BoardTransport::pressHitStrip(quint32 universe, const SurfaceLayout &l, int
     const quint32 hit = stripHit(universe, strip);
     if (st == nullptr || hit == kNone)
         return;
-    const QString name = (st->hitNumber(hit) + QLatin1Char(' ') + st->hitName(hit)).trimmed();
+    const QString name = st->hitName(hit);      // "H1 Ahhh": its number is in it
     if (key == 0)       // SEL
     {
         if (m_hitPick.value(universe, kNone) == hit)
@@ -435,7 +433,7 @@ bool BoardTransport::enterHit(quint32 universe, const SurfaceLayout &l, quint32 
     if (st == nullptr || hitId == kNone)
         return false;
     m_hitPick.remove(universe);
-    const QString name = (st->hitNumber(hitId) + QLatin1Char(' ') + st->hitName(hitId)).trimmed();
+    const QString name = st->hitName(hitId);
     if (!m_edit.showCue)
     {
         emit said(tr("%1: open the Show Tree to go into %2.").arg(l.shortName(), name));

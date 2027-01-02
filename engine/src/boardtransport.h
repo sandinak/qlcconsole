@@ -717,6 +717,8 @@ private:
     void leaveLayer(quint32 universe, const SurfaceLayout &l, const QString &why = QString());
     /** Back to the Cue level when the cue, the mode or the layer changed. */
     void checkOpenLevel(quint32 universe);
+    /** A cue with fewer strips than the bank starts at: back to its first. */
+    void checkBank(quint32 universe);
     /** ▲ ▼ ◀ ▶ (the layout's "up", "down", "left", "right"): true when taken. */
     bool pressNavKey(quint32 universe, const SurfaceLayout &l, quint32 channel);
     void openLayerOf(quint32 universe, const SurfaceLayout &l, quint32 layer);
@@ -1023,6 +1025,9 @@ private:
     void updateMeterTimer();
     bool sendMeter(quint32 universe, int strip, uchar value);
     bool m_refreshQueued = false;
+    /** How long after a cue is picked its strips read the stage, each after the last, and how many have. */
+    static constexpr int kStageLookMs[] = { 150, 350, 1000 };
+    int m_stageLooks = 0;
     /** the context of the tracks' connections: one set at a time */
     QObject *m_trackWatch = nullptr;
     static constexpr int kReplugResendMs = 1500;    ///< a replugged board is sent its lights again after this

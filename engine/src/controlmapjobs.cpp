@@ -521,10 +521,8 @@ bool ControlMap::pressJob(const Binding &b)
             }
             st->hitTurnTaken();
             m_fireHeld.insert(k, hit);
-            const QString hitName = targetName(ControlMap::hit(hit));
-            emit fired(st->firedHits().contains(hit) || st->isPreviewOnStage()
-                           ? tr("%1 is on, over the cue in preview").arg(hitName)
-                           : tr("%1 is on").arg(hitName));
+            emit fired(hitOnText(hit, targetName(ControlMap::hit(hit)),
+                                 st->firedHits().contains(hit) || st->isPreviewOnStage()));
             slotLampsMayHaveChanged();
             return true;        // its release lets go
         }
@@ -539,10 +537,8 @@ bool ControlMap::pressJob(const Binding &b)
                 break;
             }
             m_fireHeld.insert(k, hit);
-            const QString hitName = targetName(ControlMap::hit(hit));
-            emit fired(st->firedHits().contains(hit) || st->isPreviewOnStage()
-                           ? tr("%1 is on, over the cue in preview").arg(hitName)
-                           : tr("%1 is on").arg(hitName));
+            emit fired(hitOnText(hit, targetName(ControlMap::hit(hit)),
+                                 st->firedHits().contains(hit) || st->isPreviewOnStage()));
             slotLampsMayHaveChanged();
             return true;        // its release lets go
         }
