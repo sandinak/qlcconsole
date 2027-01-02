@@ -161,6 +161,8 @@ bool EffectScript::read(const QString &path)
     m_runSteps = RunSteps();
     m_takesHostSpread = false;
     m_wantsTargetDistance = false;
+    m_wantsStartPoint = false;
+    m_colourNames.clear();
     m_wantsFloorPlace = false;
     m_mirrorPairsParam.clear();
     m_wantsFloorFollow = false;
@@ -181,15 +183,12 @@ bool EffectScript::read(const QString &path)
     m_tickFn  = QJSValue();
     m_error.clear();
 
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly | QIODevice::Text))
+    const QString contents = EffectScriptCache::source(path, &m_error);
+    if (contents.isNull())
     {
-        qWarning() << "[EffectScript] Cannot open" << path;
-        m_error = QStringLiteral("its script cannot be opened");
+        qWarning() << "[EffectScript]" << path << m_error;
         return false;
     }
-    const QString contents = QString::fromUtf8(f.readAll());
-    f.close();
 
     // Its helper libraries first (effect.requires), into the same engine.
     const QRegularExpressionMatch req =
@@ -204,14 +203,14 @@ bool EffectScript::read(const QString &path)
             QString libPath = QFileInfo(path).dir().filePath(QStringLiteral("lib/") + lib);
             if (!QFileInfo::exists(libPath))
                 libPath = EffectScriptCache::systemScriptsDirectory().filePath(QStringLiteral("lib/") + lib);
-            QFile lf(libPath);
-            if (!lf.open(QIODevice::ReadOnly | QIODevice::Text))
+            const QString library = EffectScriptCache::source(libPath);
+            if (library.isNull())
             {
                 qWarning() << "[EffectScript]" << path << "needs" << lib << "-- not found";
                 m_error = QStringLiteral("it needs %1, which is not installed").arg(lib);
                 return false;
             }
-            const QJSValue done = m_engine.evaluate(QString::fromUtf8(lf.readAll()), libPath);
+            const QJSValue done = m_engine.evaluate(library, libPath);
             if (done.isError())
             {
                 qWarning() << "[EffectScript]" << libPath << "evaluate error:" << done.toString();
@@ -286,6 +285,11 @@ bool EffectScript::parseMeta()
                    << "apiVersion must be >= 1";
         return false;
     }
+    if (m_apiVersion > ApiVersion)
+    {
+        m_error = QStringLiteral("it needs a newer qlcconsole");
+        return false;
+    }
 
     m_name        = jsText(m_script.property("name"));
     m_description = jsText(m_script.property("description"));
@@ -332,6 +336,12 @@ bool EffectScript::parseMeta()
         }
     }
     m_wantsTargetDistance = m_script.property("targetDistance").toBool();
+    m_wantsStartPoint = m_script.property("startPoint").toBool();
+    {
+        const QJSValue names = m_script.property("colourNames");
+        for (int i = 0; i < qMin(2, lengthOf(names)); ++i)
+            m_colourNames << jsText(names.property(i));
+    }
     m_wantsFloorPlace = m_script.property("floorPlace").toBool();
     m_mirrorPairsParam = jsText(m_script.property("mirrorPairs"));
     m_wantsFloorFollow = m_script.property("floorFollow").toBool();

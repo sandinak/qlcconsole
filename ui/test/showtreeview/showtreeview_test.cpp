@@ -86,6 +86,7 @@
 #include "fadetimespin.h"
 #include "effectrunsmenu.h"
 #include "effectscriptrunner.h"
+#include "effectpresetcache.h"
 #include "functionmanager.h"
 #include "chasereditor.h"
 #include "noteedit.h"
@@ -3585,6 +3586,69 @@ void ShowTreeView_Test::whileTheShowRunsTheQuestionDefaultsToCancel()
         QCOMPARE(st->cueList(list)->cues.size(), 3);
     }
     QCOMPARE(asked, 6);
+}
+
+/* A board's jog moves the tree's selection while a question is open: yes
+   then took the move of the cue the jog was on, or nothing. */
+void ShowTreeView_Test::aQuestionIsAboutTheRowItNamed()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("Show"), "Main", ShowTree::ListMode::Tracking);
+    QList<quint32> cues;
+    for (int i = 0; i < 3; ++i)
+        cues << st->addCue(list, i - 1, QString("Cue %1").arg(i + 1));
+    StageTarget *who = m_doc->monitorProperties()->addStageTarget();
+    const quint32 target = who->id();
+    QVERIFY(st->moveTargetTo(cues[0], target, QVector3D(1, 1, 0)));
+    QVERIFY(st->moveTargetTo(cues[2], target, QVector3D(3, 1, 0)));
+    Target light;
+    light.fixtures << 7;
+    const quint32 layer = st->addLayer(cues[0], light, "Wash");
+    QVERIFY(layer != ShowTree::invalidId());
+
+    ShowTreeView view(nullptr, m_doc);
+    view.show();
+    view.tree()->expandAll();
+    m_doc->setMode(Doc::Operate);
+    auto design = qScopeGuard([this]() { m_doc->setMode(Doc::Design); });
+    auto rowUnder = [&view](quint32 cue, ShowTreeView::NodeKind kind) {
+        QTreeWidgetItem *found = nullptr;
+        for (QTreeWidgetItemIterator it(view.tree()); *it && found == nullptr; ++it)
+            if ((*it)->data(0, ShowTreeView::KindRole).toInt() == kind)
+            {
+                view.tree()->setCurrentItem(*it);
+                if (view.currentCueId() == cue)
+                    found = *it;
+            }
+        return found;
+    };
+    auto moves = [st, target](quint32 cue) {
+        for (const ShowTreeController::TargetMove &m : st->cueTargetMoves(cue))
+            if (m.target == target)
+                return m.own;
+        return false;
+    };
+    QVERIFY(moves(cues[0]) && moves(cues[2]));
+
+    // The jog goes on to the last cue's own move before the yes
+    int asked = 0;
+    view.setConfirm([&](const QString &, const QString &text, const QString &) {
+        ++asked;
+        return text.contains("delete") && rowUnder(cues[2], ShowTreeView::MoveNode) != nullptr;
+    });
+    QVERIFY(rowUnder(cues[0], ShowTreeView::MoveNode) != nullptr);
+    view.slotDelete();
+    QCOMPARE(asked, 1);
+    QVERIFY(!moves(cues[0]));
+    QVERIFY(moves(cues[2]));
+
+    // A layer the same
+    m_doc->setMode(Doc::Design);        // one question lasts until Design
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(rowUnder(cues[0], ShowTreeView::LayerNode) != nullptr);
+    view.slotDelete();
+    QCOMPARE(asked, 2);
+    QCOMPARE(int(st->cue(cues[0])->layers.count()), 0);
 }
 
 /* A rebuild cleared the view and filled it again: every edit, undo and
@@ -10722,6 +10786,59 @@ void ShowTreeView_Test::captureFromTheOpaqueRow()
     QVERIFY(layerRow(view.tree(), "Haze") != nullptr);
 }
 
+/* Upgrade this show in Operate, and no to "change the show's cues?": the
+   window says what was not done, and nothing was. So with a scene captured
+   into palettes, and with a production made. */
+void ShowTreeView_Test::upgradeRefusedInOperateChangesNothing()
+{
+    FixtureGroup *towers = group("Towers", 0, 2);
+    Scene *haze = nullptr;
+    EFX *efx = nullptr;
+    Chaser *chaser = oldShow(m_doc, towers->id(), dimmer(255, "Full"), &haze, &efx);
+    ShowTreeController *st = m_doc->showTree();
+    ShowTreeView view(nullptr, m_doc);
+    int refused = 0;
+    view.setConfirm([&](const QString &title, const QString &, const QString &) {
+        if (title != QLatin1String("Operate"))
+            return true;
+        ++refused;
+        return false;
+    });
+    QString said;
+    view.setConverterRunner([&](ShowConverter *c) {
+        c->setChosen(chaser->id(), true);
+        said = c->convert().join(QLatin1Char('\n'));
+    });
+    auto things = [this]() {
+        return QList<qsizetype>{ m_doc->functions().size(), m_doc->palettes().size(), m_doc->showTree()->productions().size() };
+    };
+    auto design = qScopeGuard([this]() { m_doc->setMode(Doc::Design); });
+
+    const QList<qsizetype> before = things();
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(view.openUpgrade().isEmpty());
+    QCOMPARE(refused, 1);
+    QVERIFY2(said.contains(ShowTreeController::operateEditsRefused()), qPrintable(said));
+    QCOMPARE(things(), before);
+    QVERIFY(!st->canUndo());
+    QCoreApplication::processEvents();              // the no holds for one click
+    QCOMPARE(ShowTreeByHand(st)->addProduction("Spring"), invalidId());
+    QCOMPARE(refused, 2);
+
+    m_doc->setMode(Doc::Design);
+    QCOMPARE(view.openUpgrade().size(), 1);
+    const QList<qsizetype> upgraded = things();
+    const quint64 last = st->undoStamp();
+    ShowTreeController::CapturePlan plan;
+    m_doc->setMode(Doc::Operate);
+    QCoreApplication::processEvents();
+    QVERIFY(!ShowTreeByHand(st)->captureIntoPalettes(haze->id(), &plan));
+    QCOMPARE(refused, 3);
+    QCOMPARE(plan.why, ShowTreeController::operateEditsRefused());
+    QCOMPARE(things(), upgraded);
+    QCOMPARE(st->undoStamp(), last);
+}
+
 /* Upgrade this show (§3.7, the File menu and the banner): every chaser and
    collection with its plan, raw scenes offered for Capture into palettes
    once their list is ticked; Upgrade is one undo step; Restore original
@@ -15359,6 +15476,46 @@ void ShowTreeView_Test::aRenamedCueIsRenamedInTheContextBar()
    stage; grey: not; amber: held by a GO; blue: only while Blind is on), the cue whole, what it is, ⓘ,
    PREVIEW On stage | Screens only, Play, Solo -- and a STAGE line only while
    the stage shows something else. */
+void ShowTreeView_Test::aPageAtRestIsNotLaidOutAgain()
+{
+    /* The bar on top of a cue's and a layer's page asked for a new layout each
+       time it was laid out: with one picked, the app was never done, and kept
+       a processor busy for as long as it was (2026-12-31). */
+    struct Counter final : public QObject
+    {
+        QHash<QObject *, int> layouts;
+        bool eventFilter(QObject *o, QEvent *e) override
+        {
+            if (e->type() == QEvent::LayoutRequest)
+                ++layouts[o];
+            return false;
+        }
+    } counter;
+    FixtureGroup *towers = group("Towers", 0, 2);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "Main", ListMode::Tracking);
+    const quint32 cue = st->addCue(list, -1, "Opening");
+    const quint32 layer = st->addLayer(cue, groupTarget(towers->id()));
+    QVERIFY(st->setTargetLook(cue, groupTarget(towers->id()), st->lookForPalette(dimmer(255, "Full"))));
+    ShowTreeView view(nullptr, m_doc);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    for (quint32 node : { cue, layer })
+        for (int width : { 1500, 1000, 700 })       // the bar on one row, on two and on three
+        {
+            view.resize(width, 700);
+            QVERIFY(view.selectNode(node));
+            QTest::qWait(100);
+            counter.layouts.clear();
+            qApp->installEventFilter(&counter);
+            QTest::qWait(60);
+            qApp->removeEventFilter(&counter);
+            for (auto it = counter.layouts.cbegin(); it != counter.layouts.cend(); ++it)
+                QVERIFY2(it.value() <= 5, qPrintable(QString("%1 laid out %2 times in 60 ms, %3 px wide")
+                                                         .arg(it.key()->objectName()).arg(it.value()).arg(width)));
+        }
+}
+
 void ShowTreeView_Test::theContextBarSaysWhatIsInEditAndOnStage()
 {
     FixtureGroup *towers = group("Towers", 0, 2);
@@ -18252,6 +18409,111 @@ void ShowTreeView_Test::aFireSpreadShowsItsColoursAndWhereItStarts()
         QVERIFY(st->undoShared());
     QCOMPARE(st->cue(c1)->layer(l1)->look(key)->palettes.value(0), fxId);
     QVERIFY(st->cue(c1)->layer(l1)->look(key)->own.isEmpty());
+}
+
+/* Ring on the layer page: it starts from the layer's target, and when a
+   follow spot is on that target in the same cue the page says that the two go
+   together, on the ring's layer and on the spot's. Its two colours are always
+   there, by its own names. With QLC_SHOT_DIR: the page as it looks. */
+void ShowTreeView_Test::aRingStartsWhereTheFollowSpotIs()
+{
+    m_doc->effectScriptRunner()->cache()->addDirectory(QDir(QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts"));
+    FixtureGroup *steps = group("Steps", 0, 4);
+    Fixture *s1 = placedSpot(m_doc, "S1", -2), *s2 = placedSpot(m_doc, "S2", 2);
+    FixtureGroup *spots = new FixtureGroup(m_doc);
+    spots->setName("Spots");
+    m_doc->addFixtureGroup(spots);
+    spots->assignFixture(s1->id());
+    spots->assignFixture(s2->id());
+    // Heartbeat as the list gives it: Ring with that preset's settings.
+    EffectPresetCache *presets = m_doc->effectScriptRunner()->presetCache();
+    presets->addDirectory(QDir(QString(QLC_TEST_RESOURCE_ROOT) + "effectpresets"));
+    QLCPalette *ring = scriptEffect(m_doc, "Heartbeat", "ring.js");
+    const EffectPresetCache::Preset beat = presets->preset("Heartbeat");
+    QVERIFY(!beat.params.isEmpty());
+    ring->setEffectPreset(beat.name);
+    for (auto it = beat.params.constBegin(); it != beat.params.constEnd(); ++it)
+        ring->setEffectParamValue(it.key(), it.value());
+    QLCPalette *follow = scriptEffect(m_doc, "Followspot", "followspot.js");
+    QVERIFY(follow->isFollowSpotEffect());
+    MonitorProperties *mp = m_doc->monitorProperties();
+    StageTarget *witch = mp->addStageTarget();
+    witch->setName("Witch");
+    witch->setPosition(QVector3D(2, 3, 0));
+    StageTarget *mark = mp->addStageTarget();
+    mark->setName("Mark");
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L", ListMode::Tracking);
+    const quint32 c1 = st->addCue(list, -1, "Witch casts");
+    Target on;
+    on.groups << spots->id();
+    const quint32 l1 = st->addLayer(c1, on);
+    on.groups = { steps->id() };
+    const quint32 l2 = st->addLayer(c1, on);
+    ShowTreeView view(nullptr, m_doc);
+    QVERIFY(view.dropPalettes(c1, l1, { follow->id() }));
+    QVERIFY(view.dropPalettes(c1, l2, { ring->id() }));
+    const QString key = st->keyForPalette(ring->id());
+    QVERIFY(view.selectNode(l2, c1));
+    QCOMPARE(rowFor(view.attributeRows(), "Starts from"), QString("Starts from | Centre stage | no Aim look"));
+    // One Colours row, a swatch for each of its colours by its own names.
+    QCOMPARE(view.attributeRows().filter("Colours | ").count(), 1);
+    QCOMPARE(rowFor(view.attributeRows(), "Colours"), QString("Colours | — (none: it plays white) | "));
+    QPushButton *first = view.findChild<QPushButton *>(QString("stEffectFront:%1").arg(key));
+    QPushButton *second = view.findChild<QPushButton *>(QString("stEffectBehind:%1").arg(key));
+    QVERIFY(first != nullptr && second != nullptr);
+    QCOMPARE(first->text(), QString("+ Ring"));
+    QCOMPARE(second->text(), QString("+ Tail"));
+    QVERIFY(first->isEnabled() && !second->isEnabled());
+
+    // The spot on the Witch: the list says so, and so does the row once the
+    // ring starts there.
+    QVERIFY(EffectRows::setStartsFrom(m_doc, c1, l1, Target(), witch->id()));
+    QVERIFY(view.selectNode(c1));
+    QVERIFY(view.selectNode(l2, c1));
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    QComboBox *from = view.findChild<QComboBox *>(QString("stEffectStartsFrom:%1").arg(key));
+    QVERIFY(from != nullptr);
+    QVERIFY(from->findText("Witch (follow spot)") > 0);
+    QVERIFY(from->findText("Mark") > 0);
+    QVERIFY(EffectRows::setStartsFrom(m_doc, c1, l2, Target(), mark->id()));
+    QVERIFY(view.selectNode(c1));
+    QVERIFY(view.selectNode(l2, c1));
+    QCOMPARE(rowFor(view.attributeRows(), "Starts from"), QString("Starts from | Mark | "));
+    QVERIFY(view.selectNode(l1, c1));
+    QCOMPARE(rowFor(view.attributeRows(), "Goes with it"), QString("Goes with it | — (no effect yet) | "));
+    QVERIFY(EffectRows::setStartsFrom(m_doc, c1, l2, Target(), witch->id()));
+    QVERIFY(view.selectNode(c1));
+    QVERIFY(view.selectNode(l2, c1));
+    QCOMPARE(rowFor(view.attributeRows(), "Starts from"),
+             QString("Starts from | Witch | moves with the follow spot (Spots)"));
+    QVERIFY(view.selectNode(l1, c1));
+    QCOMPARE(rowFor(view.attributeRows(), "Goes with it"), QString("Goes with it | Heartbeat on Steps | "));
+
+    // A ring's colour, and one undo step that says which.
+    const int undos = st->undoSteps().count();
+    QVERIFY(EffectRows::setFrontBehind(m_doc, c1, l2, Target(), key, 0, QColor("#ff2020")));
+    QCOMPARE(st->undoSteps().count(), undos + 1);
+    QVERIFY(EffectRows::setFrontBehind(m_doc, c1, l2, Target(), key, 1, QColor("#8000ff")));
+    QCOMPARE(st->cue(c1)->layer(l2)->look(key)->own.count(), 2);
+
+    const QString shotDir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!shotDir.isEmpty())
+    {
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        for (const QSize &sz : { QSize(1024, 640), QSize(1280, 860), QSize(1470, 956) })
+        {
+            view.resize(sz);
+            for (quint32 layer : { l2, l1 })
+            {
+                QVERIFY(view.selectNode(layer, c1));
+                QTest::qWait(300);
+                view.grab().save(QStringLiteral("%1/ring-%2-%3x%4.png").arg(shotDir, layer == l2 ? "layer" : "spot")
+                                 .arg(sz.width()).arg(sz.height()));
+            }
+        }
+    }
 }
 
 /* Catch on the layer page: a layer with a spot and pars says it runs on the

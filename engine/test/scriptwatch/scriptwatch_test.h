@@ -31,11 +31,16 @@ class ScriptWatch_Test final : public QObject
 {
     Q_OBJECT
 
+public:
+    /** For a script: wait, as it does for its turn on a busy computer */
+    Q_INVOKABLE void holdUp(int ms);
+
 private slots:
     void initTestCase();
     void init();
     void cleanup();
     void onlyWhatRunsTooLongIsStopped();
+    void oneThatIsHeldUpIsNotStopped();
     void anEffectThatNeverReadsInIsRefused();
     void anEffectWhoseTickNeverEndsIsStoppedAndSaid();
     void anEffectWhoseTickThrowsIsSaidOnce();

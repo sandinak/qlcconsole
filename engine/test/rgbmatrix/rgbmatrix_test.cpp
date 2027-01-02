@@ -1025,6 +1025,24 @@ void RGBMatrix_Test::aMatrixDoesNotStartTheAudioCapture()
              "an RGB matrix that never listened started the audio capture");
 }
 
+/* A colour's number in a show file could ask for two billion places in the
+   matrix's list of colours: out of memory as the show opened. */
+void RGBMatrix_Test::aColourNumberPastTheLimitIsLeftOut()
+{
+    QXmlStreamReader xml(QByteArray(
+        "<Function ID=\"9\" Type=\"RGBMatrix\" Name=\"Bent\">"
+        "<Algorithm Type=\"Plain\"/>"
+        "<Color Index=\"0\">4278190335</Color><Color Index=\"6\">4278255360</Color>"
+        "<Color Index=\"2147483646\">4278190335</Color><Color Index=\"-1\">4278190335</Color>"
+        "</Function>"));
+    QVERIFY(xml.readNextStartElement());
+    RGBMatrix mtx(m_doc);
+    QVERIFY(mtx.loadXML(xml));
+    QCOMPARE(mtx.getColors().size(), 7);
+    QCOMPARE(mtx.getColor(0), QColor(Qt::blue));
+    QCOMPARE(mtx.getColor(6), QColor(Qt::green));
+}
+
 QTEST_MAIN(RGBMatrix_Test)
 
 namespace

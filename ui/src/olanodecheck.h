@@ -189,12 +189,17 @@ private:
         QJsonObject stats;
         QJsonObject list;
         QList<QJsonObject> universes;
+        QList<int> toAsk;       ///< universes it hasn't been asked about yet
         int pending = 0;
         bool failed = false;
     };
 
     void fetch(const QString &ip);
     void get(const QString &ip, const QString &path, const std::function<void(bool, const QJsonObject &)> &then);
+    /** Ask @p ip about its next universe. Only AskedAtOnce wait at a time:
+        an answer has 3 s from when it is asked for, so a slow node with many
+        universes is not taken for one that stopped answering. */
+    void askNext(const QString &ip);
     /** @p ip answered (@p ok) or did not: keep its node, evaluate again. */
     void finish(const QString &ip, bool isOla);
     /** Every target against what is known, the footer and changed(). */
@@ -211,6 +216,7 @@ private:
     QHash<QString, QByteArray> m_said;      ///< ip -> its patch as read, to see a change
     QHash<QString, qint64> m_notOla;        ///< ip -> when it was found not to be one
     QHash<QString, qint64> m_asked;         ///< ip -> when it was last asked
+    int m_mostUniverses = 512;          ///< one node is asked about at most
     QHash<QString, Read> m_reads;           ///< ip -> its read in flight
     QList<Finding> m_findings;              ///< every target at an OLA node
 };

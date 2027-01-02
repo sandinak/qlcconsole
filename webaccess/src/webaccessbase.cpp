@@ -1091,8 +1091,8 @@ bool WebAccessBase::handleCommonWebSocketCommand(QHttpConnection *conn, WebAcces
             else
             {
                 settings.setValue(SETTINGS_AUDIO_INPUT_DEVICE, cmdList[2]);
-                m_doc->destroyAudioCapture();
             }
+            m_doc->restartAudioCapture();
         }
         else if (cmdList[1] == "AUDIOOUT")
         {

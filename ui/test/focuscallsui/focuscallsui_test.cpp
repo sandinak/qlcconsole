@@ -1592,6 +1592,12 @@ void FocusCallsUi_Test::theFocusReportIsExported()
     QVERIFY(FocusCallsDialog::writeReport(m_doc, "Lincoln HS", csv, &why));
     QVERIFY(!FocusCallsDialog::writeReport(m_doc, "Nowhere", csv, &why));
     QVERIFY(why.contains("Nowhere"));
+    // Something there that can't be written over: said, not "written".
+    const QString taken = m_dir->filePath("taken.pdf");
+    QVERIFY(QDir().mkpath(taken));
+    why.clear();
+    QVERIFY(!FocusCallsDialog::writeReport(m_doc, "Lincoln HS", taken, &why));
+    QVERIFY(why.contains("taken.pdf"));
     auto read = [](const QString &path) {
         QFile f(path);
         return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();

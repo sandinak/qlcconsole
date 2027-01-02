@@ -53,6 +53,8 @@ private slots:
     void copy();
     void load();
     void loadWrongRoot();
+    /** A weight or a lens that is no number, or has no end: not known */
+    void numbersThatAreNone();
     void save();
     void beamsPerHeadRoundTrip();
     void aLanternBodyRoundTrips();

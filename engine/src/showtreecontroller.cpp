@@ -339,7 +339,7 @@ void ShowTreeController::bakeForGroups()
 {
     if (!m_groupBakeDue || m_doc->mode() != Doc::Design || m_doc->loadStatus() == Doc::Loading)
         return;     // back in Design: slotModeChanged()
-    if (m_batchDepth > 0)
+    if (m_batchDepth > 0 || m_groupBakeHeld)
     {
         // The command bakes when it ends, or else this does after it.
         QTimer::singleShot(100, this, &ShowTreeController::bakeForGroups);
@@ -1037,6 +1037,11 @@ QString ShowTreeController::operateEditDetails()
     return tr("A change reaches the stage on its cue's next GO. Asked once, until you leave Operate.");
 }
 
+QString ShowTreeController::operateEditsRefused()
+{
+    return tr("the show's cues stay as they are in Operate");
+}
+
 void ShowTreeController::allowOperateEdits()
 {
     m_operateEdits = m_doc->isLocked();
@@ -1187,7 +1192,7 @@ void ShowTreeController::endBatch(bool keep)
 quint32 ShowTreeController::addProduction(const QString &name, Numbering numbering)
 {
     const quint32 id = newId();
-    edit(tr("New production"), [&](QList<Production> &ps) {
+    const bool made = edit(tr("New production"), [&](QList<Production> &ps) {
         Production p;
         p.id = id;
         p.name = name;
@@ -1195,6 +1200,8 @@ quint32 ShowTreeController::addProduction(const QString &name, Numbering numberi
         ps << p;
         return true;
     });
+    if (!made)
+        return invalidId();     // asked in Operate, and answered no
     if (production(id) != nullptr && m_current == invalidId())
     {
         // Nothing else has GO: this one does. A main cue list that is still
@@ -2424,6 +2431,8 @@ QList<quint32> ShowTreeController::cuesToCopy(const QList<quint32> &cueIds) cons
     QList<quint32> out;
     for (quint32 id : cueIds)
     {
+        if (cue(id) == nullptr)
+            continue;       // deleted since it was selected
         const quint32 of = up(id), over = of == invalidId() ? of : up(of);
         if ((of == invalidId() || !cueIds.contains(of)) && (over == invalidId() || !cueIds.contains(over)))
             out << id;
@@ -4388,6 +4397,12 @@ bool ShowTreeController::replaceGroupSet(quint32 setId, quint32 groupId, QString
                     }
         }
 
+    if (!mayEdit())
+    {
+        if (why != nullptr)
+            *why = operateEditsRefused();
+        return false;
+    }
     beginBatch(tr("Use fixture group %1 for %2").arg(m_doc->fixtureGroup(groupId)->name(), have->name));
     edit(QString(), [&](QList<Production> &ps) {
         bool any = false;
@@ -8886,6 +8901,11 @@ ShowTreeController::ImportReport ShowTreeController::importChaser(quint32 chaser
     CueList list;
     if (!buildImport(chaserId, &list, &report, [this]() { return newId(); }))
         return report;
+    if (!mayEdit())             // asked before anything is made for it
+    {
+        report.notes << operateEditsRefused();
+        return report;
+    }
     const Chaser *chaser = qobject_cast<const Chaser *>(m_doc->function(chaserId));
     Production prod;
     prod.id = newId();

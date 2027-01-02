@@ -17,7 +17,7 @@
 */
 (function() {
     var effect = new Object;
-    effect.apiVersion  = 1;
+    effect.apiVersion  = 3;
     effect.name        = "Voices";
     effect.description = "Whoever is singing is lit: lights come up on, and go to, the people whose mics are up";
     effect.author      = "qlcconsole";

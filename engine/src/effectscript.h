@@ -131,6 +131,13 @@ public:
      *  empty for a native effect. A WLED lantern set to that effect is drawn
      *  by running this on its LEDs (the rig view's LanternPixels). */
     QString     wled()         const { return m_wled; }
+    /** The newest script API this app has. A script says which it was written
+     *  for (effect.apiVersion); one that says more is refused, with the
+     *  reason, where it would have run without what it asks for: no light,
+     *  and no word. Raise it in the release that adds to the API
+     *  (docs/dev/EFFECTSCRIPT_API.md, "API versions"): 1 is 0.6 and before,
+     *  2 is 0.7, 3 is 0.8. */
+    static constexpr int ApiVersion = 3;
     int         apiVersion()   const { return m_apiVersion; }
     /** Generator content version (effect.version; default 1). Bumped by the
      *  author when params/behaviour change; used to reason about Effects
@@ -186,6 +193,17 @@ public:
      *  -- and the inputs "_fromTargetFar" (the farthest head's) and
      *  "_targetAimed". Declared as `effect.targetDistance = true`. */
     bool        wantsTargetDistance() const { return m_wantsTargetDistance; }
+    /** It spreads out from a point it measures from itself (Ring): the
+     *  inputs "_startX" and "_startY" are where that is now (metres, as
+     *  floorX and floorY), each tick, and "_targetAimed" as above. Declared
+     *  as `effect.startPoint = true`. */
+    bool        wantsStartPoint() const { return m_wantsStartPoint; }
+    /** Either: the layer page offers where it starts from. */
+    bool        startsFromPoint() const { return m_wantsTargetDistance || m_wantsStartPoint; }
+    /** What its first and second colours are, for the layer page's two
+     *  colour buttons (Ring's "Ring" and "Tail"); empty: no buttons.
+     *  Declared as `effect.colourNames = ["Ring", "Tail"]`. */
+    QStringList colourNames() const { return m_colourNames; }
     /** It sweeps in from a side of the stage: each head gets "floorX" and
      *  "floorY", where it stands on the floor (metres; +X stage left, +Y
      *  downstage) -- each pixel of a pixel fixture by its own place -- and
@@ -410,6 +428,8 @@ private:
     bool        m_takesHostSpread = false;
     SpreadLayer::Leads m_spreadLeads = SpreadLayer::LargestPhase;
     bool        m_wantsTargetDistance = false;
+    bool        m_wantsStartPoint = false;
+    QStringList m_colourNames;
     bool        m_wantsFloorPlace = false;
     QString     m_mirrorPairsParam;
     bool        m_wantsFloorFollow = false;

@@ -570,10 +570,11 @@ public:
     ~EightChannelInput() override { stop(); }
     void setVolume(qreal) override {}
     void end() { stop(); }
+    unsigned int captureSize() const { return m_captureSize; }
     QAtomicInt blocks;
 
 protected:
-    bool initialize() override { m_channels = 8; m_sampleRate = 48000; return true; }
+    bool initialize() override { setFormat(48000, 8); return true; }
     void uninitialize() override {}
     void suspend() override {}
     void resume() override {}

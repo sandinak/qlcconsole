@@ -100,6 +100,11 @@ private slots:
     /** Handed to the console: the tracks let go; taken back, what belongs
      *  at that moment plays (on timecode the clock has run on) */
     void aSuspendedTimelineLetsGoAndComesBackInPlace();
+    void clipsDeletedAsItPlays();
+    /** A look deleted as its clip plays is let go of. The timeline tells its
+     *  run: the run, made and deleted on the timer thread, listens to
+     *  nothing of the show's by itself */
+    void aLookDeletedAsItsClipPlays();
 
 private:
     Doc *m_doc;

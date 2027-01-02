@@ -124,7 +124,16 @@ if [ "$os" = Darwin ]; then
 else
     awk '/^MemTotal/{print "ram=" int($2/1024)}' /proc/meminfo
 fi
-echo "free=$(df -Pk "$HOME" | awk 'NR==2{print int($4/1048576)}')"
+free=$(df -Pk "$HOME" | awk 'NR==2{print int($4/1048576)}')
+if [ "$os" = Darwin ]; then
+    # macOS gives back purgeable space (its caches, iCloud copies) when a write needs it,
+    # so count what it calls available for important use, as Finder does
+    imp=$(osascript -l JavaScript -e 'ObjC.import("Foundation"); var k = "NSURLVolumeAvailableCapacityForImportantUsageKey";
+        var v = $.NSURL.fileURLWithPath($.NSHomeDirectory()).resourceValuesForKeysError($([k]), null);
+        v.isNil() ? "" : String(ObjC.unwrap(v.objectForKey(k)))' </dev/null 2>/dev/null)
+    case "$imp" in ''|*[!0-9]*) ;; *) [ $((imp / 1073741824)) -gt "${free:-0}" ] && free=$((imp / 1073741824)) ;; esac
+fi
+echo "free=$free"
 lock=$(sed -n 's/^id=//p' "$G/.gatelock/info" 2>/dev/null | head -n 1)
 ids=$(for f in "$G"/*.running; do [ -e "$f" ] && basename "$f" .running; done)
 for i in $(printf '%s\n' $lock $ids | sort -u); do

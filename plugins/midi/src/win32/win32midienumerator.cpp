@@ -25,6 +25,7 @@
 #include "win32midienumeratorprivate.h"
 #include "win32midioutputdevice.h"
 #include "win32midiinputdevice.h"
+#include "midilocks.h"
 #include "midiusbid.h"
 
 /****************************************************************************
@@ -126,6 +127,8 @@ void MidiEnumeratorPrivate::rescan()
     qDebug() << Q_FUNC_INFO;
 
     // OUTPUT
+    // A universe that goes out over MIDI writes to them from its own thread.
+    QMutexLocker locker(MidiOutputsLock::mutex());
     // Destroy existing outputs since there is no way of knowing if something has
     // disappeared or appeared in the middle between 0 - midiOutGetNumDevs().
     while (m_outputDevices.isEmpty() == false)
@@ -139,6 +142,7 @@ void MidiEnumeratorPrivate::rescan()
         Win32MidiOutputDevice* dev = new Win32MidiOutputDevice(uid, name, id, this);
         m_outputDevices << dev;
     }
+    locker.unlock();
 
     // INPUT
     // Destroy existing inputs since there is no way of knowing if something has

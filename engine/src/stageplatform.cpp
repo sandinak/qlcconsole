@@ -16,6 +16,7 @@
 #include <cmath>
 
 #include "stageplatform.h"
+#include "qlcfile.h"
 
 #define KXMLPlatform        QStringLiteral("StagePlatform")
 #define KXMLPlatformID      QStringLiteral("ID")
@@ -245,11 +246,11 @@ bool StagePlatform::loadXML(QXmlStreamReader &root)
     // see the equivalent comment in StageTarget::loadXML.
     if (a.hasAttribute(KXMLPlatformID))     m_id      = a.value(KXMLPlatformID).toUInt();
     if (a.hasAttribute(KXMLPlatformName))   m_name    = a.value(KXMLPlatformName).toString();
-    if (a.hasAttribute(KXMLPlatformOriginX)) m_originX = a.value(KXMLPlatformOriginX).toFloat();
-    if (a.hasAttribute(KXMLPlatformOriginY)) m_originY = a.value(KXMLPlatformOriginY).toFloat();
-    if (a.hasAttribute(KXMLPlatformWidth))   setWidth(a.value(KXMLPlatformWidth).toFloat());
-    if (a.hasAttribute(KXMLPlatformDepth))   setDepth(a.value(KXMLPlatformDepth).toFloat());
-    if (a.hasAttribute(KXMLPlatformHeight))  setHeight(a.value(KXMLPlatformHeight).toFloat());
+    if (a.hasAttribute(KXMLPlatformOriginX)) m_originX = float(QLCFile::number(a.value(KXMLPlatformOriginX)));
+    if (a.hasAttribute(KXMLPlatformOriginY)) m_originY = float(QLCFile::number(a.value(KXMLPlatformOriginY)));
+    if (a.hasAttribute(KXMLPlatformWidth))   setWidth(float(QLCFile::number(a.value(KXMLPlatformWidth))));
+    if (a.hasAttribute(KXMLPlatformDepth))   setDepth(float(QLCFile::number(a.value(KXMLPlatformDepth))));
+    if (a.hasAttribute(KXMLPlatformHeight))  setHeight(float(QLCFile::number(a.value(KXMLPlatformHeight))));
     if (a.hasAttribute(KXMLPlatformTopMat))
         setTopMaterial(TopMaterial(a.value(KXMLPlatformTopMat).toInt()));
     if (a.hasAttribute(KXMLPlatformColor))   m_color = QColor(a.value(KXMLPlatformColor).toString());
@@ -260,16 +261,16 @@ bool StagePlatform::loadXML(QXmlStreamReader &root)
     if (a.hasAttribute(KXMLPlatformStackable)) m_stackable = (a.value(KXMLPlatformStackable).toString() == "true");
     if (a.hasAttribute(KXMLPlatformLayerId)) m_layerId = a.value(KXMLPlatformLayerId).toUInt();
     if (a.hasAttribute(KXMLPlatformGroupId)) m_groupId = a.value(KXMLPlatformGroupId).toUInt();
-    if (a.hasAttribute(KXMLPlatformFrontCurve)) setFrontCurve(a.value(KXMLPlatformFrontCurve).toFloat());
-    if (a.hasAttribute(KXMLPlatformRotation)) setRotation(a.value(KXMLPlatformRotation).toFloat());
+    if (a.hasAttribute(KXMLPlatformFrontCurve)) setFrontCurve(float(QLCFile::number(a.value(KXMLPlatformFrontCurve))));
+    if (a.hasAttribute(KXMLPlatformRotation)) setRotation(float(QLCFile::number(a.value(KXMLPlatformRotation))));
     if (a.hasAttribute(KXMLPlatformSteps))
     {
         // Width/Depth/Height above are the flight's outside already; this
         // only says how it is divided.
         m_shape = StepsShape;
         m_stepCount = qMax(1, a.value(KXMLPlatformSteps).toInt());
-        if (a.hasAttribute(KXMLPlatformRise)) m_stepRise = qMax(0.01f, a.value(KXMLPlatformRise).toFloat());
-        if (a.hasAttribute(KXMLPlatformRun))  m_stepRun  = qMax(0.01f, a.value(KXMLPlatformRun).toFloat());
+        if (a.hasAttribute(KXMLPlatformRise)) m_stepRise = qMax(0.01f, float(QLCFile::number(a.value(KXMLPlatformRise))));
+        if (a.hasAttribute(KXMLPlatformRun))  m_stepRun  = qMax(0.01f, float(QLCFile::number(a.value(KXMLPlatformRun))));
         if (a.hasAttribute(KXMLPlatformClimb))
             m_climb = Climb(qBound(0, a.value(KXMLPlatformClimb).toInt(), 3));
     }

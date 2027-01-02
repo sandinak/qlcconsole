@@ -160,4 +160,44 @@ void GenericDMXSource_Test::aSourceGoneMidTickIsNeverRead()
     QVERIFY2(withFaders > fed, "the timer never wrote the sources: the test tests nothing");
 }
 
+/* The last universe deleted with a light in it, as a scene editor shows its
+   levels live. */
+void GenericDMXSource_Test::aUniverseDeletedUnderASource()
+{
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    QVERIFY(iom->addUniverse());
+    const int last = int(iom->universesCount()) - 1;
+    Fixture *light = new Fixture(m_doc);
+    light->setChannels(4);
+    light->setUniverse(quint32(last));
+    light->setAddress(20);
+    QVERIFY(m_doc->addFixture(light));
+
+    GenericDMXSource src(m_doc);
+    auto frame = [&]() {
+        QList<Universe *> ua = iom->claimUniverses();
+        src.writeDMX(m_doc->masterTimer(), ua);
+        for (Universe *u : std::as_const(ua))
+            u->processFaders();
+        iom->releaseUniverses(false);
+    };
+    src.setOutputEnabled(true);
+    src.set(light->id(), 1, 123);
+    frame();
+    QCOMPARE(int(iom->universes().at(last)->preGMValue(21)), 123);
+
+    // Deleted and brought back: the level is out again.
+    QVERIFY(iom->removeUniverse(last));
+    frame();
+    QVERIFY(iom->addUniverse());
+    frame();
+    QCOMPARE(int(iom->universes().at(last)->preGMValue(21)), 123);
+
+    // Deleted, and all let go of: no crash.
+    QVERIFY(iom->removeUniverse(last));
+    src.unsetAll();
+    frame();
+    QCOMPARE(int(src.channelsCount()), 0);
+}
+
 QTEST_MAIN(GenericDMXSource_Test)

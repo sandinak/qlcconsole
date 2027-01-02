@@ -21,7 +21,9 @@
 #include <QXmlStreamWriter>
 #include <QDebug>
 
+#include "betweenframes.h"
 #include "sequence.h"
+#include "qlcfile.h"
 #include "track.h"
 #include "scene.h"
 #include "show.h"
@@ -313,6 +315,10 @@ ShowFunction *Track::showFunction(quint32 id)
 
 bool Track::removeShowFunction(ShowFunction *function, bool performDelete)
 {
+    // A show that plays holds its clips, and a frame looks at them
+    BetweenFrames hold(m_show != NULL ? m_show->doc() : NULL);
+    if (performDelete && m_show != NULL)
+        m_show->letGoOfClips({ function });
     QMutexLocker locker(&m_functionsMutex);
     if (m_functions.contains(function) == false)
         return false;
@@ -453,7 +459,7 @@ bool Track::loadXML(QXmlStreamReader &root)
     if (attrs.hasAttribute(KXMLQLCTrackIntensity))
     {
         bool iok = false;
-        const double iv = attrs.value(KXMLQLCTrackIntensity).toString().toDouble(&iok);
+        const double iv = QLCFile::number(attrs.value(KXMLQLCTrackIntensity), &iok);
         if (iok)   // garbage must not silently darken the track to 0
             m_intensity = qBound(0.0, iv, 1.0);
     }

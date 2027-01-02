@@ -115,6 +115,14 @@ HIDWindowsJoystick::HIDWindowsJoystick(HIDPlugin *parent, quint32 line, hid_devi
 
 HIDWindowsJoystick::~HIDWindowsJoystick()
 {
+    /* Stop the reader before what it reads into goes (m_axesValues, its
+       XInput slot): the base class would only stop it after these members
+       are gone. It looks at m_running every 50 ms. */
+    if (isRunning())
+    {
+        m_running = false;
+        wait();
+    }
     releaseSlot();
 }
 

@@ -55,7 +55,7 @@ fi
 SRC="$(cd "$SRC" && pwd)"; OUT="${OUT:-$SRC/../out}"; mkdir -p "$OUT"; OUT="$(cd "$OUT" && pwd)"
 ARCH="$(dpkg --print-architecture)"
 VER_FILE="$(head -1 "$SRC/VERSION")"
-N="$(git -C "$SRC" rev-list --count QLC+_4.14.2..HEAD 2>/dev/null || echo 0)"
+N="$(git -C "$SRC" rev-list --count QLC+_4.14.2..HEAD 2>/dev/null)" && N=$((N + 100)) || N=0   # as variables.cmake does
 SHA="$(git -C "$SRC" rev-parse --short HEAD)"
 VERSION="${VER_FILE}+git${N}.${SHA}"
 BUILD="$SRC/build-deb" STAGE="$SRC/stage-deb"

@@ -53,6 +53,7 @@
 #include <QMap>
 #include <QPainter>
 #include <QPointer>
+#include <QMenu>
 #include <QTimer>
 #include <QToolTip>
 #include <QHelpEvent>
@@ -902,6 +903,14 @@ static QString withBundledDefault(const QString &component, const QString &userB
                     towardBack(solid(pal.color(QPalette::Active, QPalette::WindowText)), window,
                                { window }, 2.0).name());
     return bundled + "\n" + userBlock;
+}
+
+QAction *AppUtil::execMenuFor(QMenu *menu, QObject *of, const QPoint &at)
+{
+    QPointer<QObject> here(of);
+    QObject::connect(of, &QObject::destroyed, menu, &QWidget::close);
+    QAction *picked = menu->exec(at);
+    return here.isNull() ? nullptr : picked;
 }
 
 QString AppUtil::getStyleSheet(QString component)

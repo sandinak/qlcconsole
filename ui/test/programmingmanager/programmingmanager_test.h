@@ -142,6 +142,7 @@ private slots:
      *  em": palette folders hold any type; folders first by default, or
      *  grouped by type with the same folders under each type; renaming,
      *  moving into and deleting a folder act on it for every type. */
+    void anEditInThePaletteListIsUndone();
     void paletteFoldersHoldAnyTypeInBothViews();
     void libraryAndProgrammingAgreeOnFolders();
     void undoHereReachesTheSharedHistory();

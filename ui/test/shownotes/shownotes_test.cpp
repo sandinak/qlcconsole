@@ -700,6 +700,12 @@ void ShowNotes_Test::exportMakesMarkdownAndPdf()
 
     const QString pdf = dir.filePath("notes.pdf");
     QVERIFY(list->exportTo(pdf));
+    // Something there that can't be written over: said, not "written".
+    const QString taken = dir.filePath("taken.pdf");
+    QVERIFY(QDir().mkpath(taken));
+    QString why;
+    QVERIFY(!list->exportTo(taken, &why));
+    QVERIFY(!why.isEmpty());
     QFile p(pdf);
     QVERIFY(p.open(QIODevice::ReadOnly));
     QVERIFY(p.size() > 500);

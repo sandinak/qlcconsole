@@ -128,6 +128,8 @@ private slots:
     /** An edit, an undo and a redo patch the tree: the rows that stay
      *  are the same rows, and every row reads as a tree built afresh. */
     void anEditPatchesTheRowsItChanged();
+    void aQuestionIsAboutTheRowItNamed();
+    void upgradeRefusedInOperateChangesNothing();
     void aDeletedCueLeavesNothingSelected();
     void anEmptyFolderOrListOpensForWhatIsAdded();
     void pictureOfTrackingInTheTree();
@@ -307,6 +309,8 @@ private slots:
     void blindIsSaidOnlyWhileBlindIsOn();
     void whatAnEditInOperateReaches();
     void theContextBarNeverCutsItsText();
+    /** A page nobody touches is left alone: it was laid out for ever */
+    void aPageAtRestIsNotLaidOutAgain();
     void screensOnlyKeepsTheStage();
     void previewInDesignIsASettingThatCanFollowTheRun();
     void theStudentCuePageIsNameLightsTiming();
@@ -399,6 +403,7 @@ private slots:
     void anEffectsSpeedTyped();
     void aReusedEffectIsNamedByEffectAndGroup();
     void aFireSpreadShowsItsColoursAndWhereItStarts();
+    void aRingStartsWhereTheFollowSpotIs();
     void aCatchSaysWhoItCatchesAndWhatItRunsOn();
     void anEffectRowEditUndoesAsOneStep();
     void effectRowLiveShots();

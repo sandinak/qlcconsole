@@ -16,6 +16,7 @@
 #include "wledfixture.h"
 #include "colourmatch.h"
 #include "aimsolver.h"
+#include "shareddimmer.h"
 #include "matriximage.h"
 
 #include "doc.h"
@@ -40,6 +41,7 @@
 #include "liveinputs.h"
 #include "movespeed.h"
 #include "aimsolver.h"
+#include "blocking.h"
 #include "scenevalue.h"
 #include "universe.h"
 
@@ -59,6 +61,7 @@
 #include <cmath>
 #include <QRegularExpression>
 #include <cstring>
+#include <optional>
 #include <algorithm>
 
 EffectInstance::EffectInstance(Doc *doc, quint32 sceneId, quint32 effectPaletteId)
@@ -606,6 +609,14 @@ void EffectInstance::runTick()
         if (!m_startsFinished)
             sceneStarted();
     }
+
+    /* Where its target stands is what the stage has, flights and all. This
+       is the main thread, whose targets are read as the PLOT shows them: a
+       blocking picked there, or a GO it has not caught up with, moved the
+       place an effect starts from. */
+    std::optional<BlockingScope> onStage;
+    if (m_offStageMs < 0)
+        onStage.emplace(m_doc->monitorProperties()->liveBlocking(), BlockingScope::AsItPlays);
 
     // A finished one-shot is frozen: "hold" keeps the last frame already in
     // m_lastResults, "release" left it cleared. Either way, skip the whole tick.
@@ -2079,6 +2090,70 @@ QList<EffectInstance::SpreadDot> EffectInstance::spreadPreview(QPointF *centre, 
     return dots;
 }
 
+QVector3D EffectInstance::headPlace(const EffectCell &cell, const FixtureFacts &f,
+                                    QHash<quint32, QVector<QVector3D>> &headsAt) const
+{
+    if (f.pos.isNull() || m_doc->monitorProperties() == nullptr)
+        return f.pos;
+    if (f.heads > 1)
+    {
+        auto it = headsAt.find(cell.fixtureId);
+        if (it == headsAt.end())
+            it = headsAt.insert(cell.fixtureId, RigHeads::headPositions(m_doc, cell.fixtureId));
+        return cell.head >= 0 && cell.head < it->size() ? it->at(cell.head) : f.pos;
+    }
+    /* Its middle: a free-placed light's position is the corner of its plot
+       icon, a framed or mounted one's is already the middle, so two lights
+       the same way out were not the same distance. */
+    return RigHeads::fixtureCentre(m_doc, cell.fixtureId);
+}
+
+/* For a script that measures from where it starts (effect.startPoint): how
+   far each head stands from it on the floor and the heads nearest first, as
+   two blocks of numbers. Numbers and not a property a head, because the
+   start may be walking: a rig of pixels asks for thousands, fifty times a
+   second. A ring that has set out keeps the block it set out with. */
+void EffectInstance::measureFromStart(const QList<EffectCell> &cells, bool placesChanged)
+{
+    const MonitorProperties *mp = m_doc->monitorProperties();
+    QVector3D at;
+    const bool aimed = aimCentre(&at);
+    if (!aimed)
+        at = mp != nullptr ? mp->stageCentre() : QVector3D();
+    m_startAimed = aimed;
+    if (placesChanged || !m_startBuilt)
+    {
+        QHash<quint32, QVector<QVector3D>> headsAt;
+        m_startPlaces.fill(QPointF(), cells.size());
+        m_startHeads.clear();
+        for (int i = 0; i < cells.size() && i < m_cellObjects.size(); ++i)
+        {
+            const auto fit = m_facts.constFind(cells.at(i).fixtureId);
+            if (m_cellObjects.at(i).isUndefined() || fit == m_facts.constEnd())
+                continue;
+            const QVector3D p = headPlace(cells.at(i), *fit, headsAt);
+            m_startPlaces[i] = QPointF(p.x(), p.y());
+            m_startHeads << i;
+        }
+    }
+    else if (at == m_startAt)
+        return;
+    m_startBuilt = true;
+    m_startAt = at;
+
+    QByteArray from(m_startPlaces.size() * qsizetype(sizeof(float)), '\0');
+    QByteArray order(m_startHeads.size() * qsizetype(sizeof(qint32)), '\0');
+    float *d = reinterpret_cast<float *>(from.data());
+    qint32 *o = reinterpret_cast<qint32 *>(order.data());
+    for (int i = 0; i < m_startPlaces.size(); ++i)
+        d[i] = float(std::hypot(m_startPlaces.at(i).x() - double(at.x()), m_startPlaces.at(i).y() - double(at.y())));
+    std::copy(m_startHeads.constBegin(), m_startHeads.constEnd(), o);
+    std::sort(o, o + m_startHeads.size(), [d](qint32 a, qint32 b) { return d[a] != d[b] ? d[a] < d[b] : a < b; });
+    m_startFar = m_startHeads.isEmpty() ? 0.0 : double(d[o[m_startHeads.size() - 1]]);
+    m_startFrom = m_script.engine()->toScriptValue(from);
+    m_startOrder = m_script.engine()->toScriptValue(order);
+}
+
 QJSValue EffectInstance::buildFixturesArray(const QList<EffectInstance::EffectCell> &cells,
                                             int gridCols, int gridRows)
 {
@@ -2337,6 +2412,8 @@ QJSValue EffectInstance::buildFixturesArray(const QList<EffectInstance::EffectCe
        target change. */
     const bool wantsDist = m_script.wantsTargetDistance();
     const bool wantsFloor = m_script.wantsFloorPlace();
+    if (m_script.wantsStartPoint())
+        measureFromStart(cells, rebuild || moved);
     const bool wantsMirror = !m_script.mirrorPairsParam().isEmpty()
                              && m_paramValues.value(m_script.mirrorPairsParam()) >= 0.5;
     if (wantsDist || wantsFloor)
@@ -2364,23 +2441,7 @@ QJSValue EffectInstance::buildFixturesArray(const QList<EffectInstance::EffectCe
                 const auto fit = m_facts.constFind(cell.fixtureId);
                 if (fit == m_facts.constEnd())
                     continue;
-                QVector3D p = fit->pos;
-                if (fit->heads > 1 && mp != nullptr && !p.isNull())
-                {
-                    auto it = headsAt.find(cell.fixtureId);
-                    if (it == headsAt.end())
-                        it = headsAt.insert(cell.fixtureId, RigHeads::headPositions(m_doc, cell.fixtureId));
-                    if (cell.head >= 0 && cell.head < it->size())
-                        p = it->at(cell.head);
-                }
-                else if (mp != nullptr && !p.isNull())
-                {
-                    /* Its middle: a free-placed light's position is the
-                       corner of its plot icon, a framed or mounted one's is
-                       already the middle, so two lights the same way out
-                       were not the same distance. */
-                    p = RigHeads::fixtureCentre(m_doc, cell.fixtureId);
-                }
+                const QVector3D p = headPlace(cell, *fit, headsAt);
                 if (wantsMirror && !p.isNull())
                 {
                     // Like with like: a bar's pixel with a bar's pixel, a relay with a relay.
@@ -2735,6 +2796,7 @@ void EffectInstance::readFixtureFacts(const Fixture *fxi, FixtureFacts &f) const
     f.arms = AimSolver::arms(fxi);
     f.spin.clear();
     f.headChannels.clear();
+    f.sharedDimmer = QLCChannel::invalid();
     const QLCFixtureMode *mode = fxi->fixtureMode();
     if (mode == nullptr)
         return;
@@ -2758,6 +2820,12 @@ void EffectInstance::readFixtureFacts(const Fixture *fxi, FixtureFacts &f) const
                     whole << c;
             f.headChannels[h] = whole;
         }
+        const quint32 master = mode->masterIntensityChannel();
+        if (nh > 1 && master != QLCChannel::invalid())
+            for (const QList<quint32> &own : std::as_const(f.headChannels))
+                for (quint32 c : own)
+                    if (c != master && SharedDimmer::isEmitter(mode->channel(c)))
+                        f.sharedDimmer = master;
     }
 
     // Free rotation, head by head: read once, here, not every tick -- and
@@ -3409,6 +3477,13 @@ QJSValue EffectInstance::buildInputsObject() const
         obj.setProperty("_fromTargetFar", m_distFar);
         obj.setProperty("_targetAimed", m_distAimed);
     }
+    if (m_script.wantsStartPoint())
+    {
+        obj.setProperty("_startFrom", m_startFrom);
+        obj.setProperty("_startOrder", m_startOrder);
+        obj.setProperty("_startFar", m_startFar);
+        obj.setProperty("_targetAimed", m_startAimed);
+    }
     if (m_script.wantsFloorPlace() && !m_floorBox.isUndefined())
         obj.setProperty("_floorBox", m_floorBox);
     // Changes exactly when the places above do: a script keeps what it
@@ -3933,7 +4008,7 @@ namespace IntentKey
    times a head, and a step rig has 6,144 heads a tick. */
 enum Key { R, G, B, W, A, UV, Dimmer, Level, Pan, Tilt, PanSpin, TiltSpin,
            AimX, AimY, AimZ, Zoom, Focus, Iris, Frost, Gobo, Pattern,
-           ShutterOpen, StrobeRate, Strobe, Count };
+           ShutterOpen, StrobeRate, Strobe, Mix, Count };
 
 /** @p name's place, or -1 for a key the host knows nothing of (which it
  *  ignores, as it always has). By its length and then its letters, not a
@@ -3957,6 +4032,7 @@ static int of(QStringView n)
     case 2:
         return is(u"uv") ? UV : -1;
     case 3:
+        if (is(u"mix")) return Mix;
         return is(u"pan") ? Pan : -1;
     case 4:
         if (is(u"tilt")) return Tilt;
@@ -4082,6 +4158,15 @@ QList<uchar> EffectInstance::patternSlots(const QLCFixtureMode *mode, quint32 &c
     }
     channel = quint32(pick);
     return out;
+}
+
+/** Whether what is under an effect can be read on @p channel: one that starts
+ *  each frame from 0 (HTP). Any other keeps the last value written. */
+static bool startsFromUnder(Fixture *fxi, quint32 channel)
+{
+    const QLCChannel *ch = fxi->channel(channel);
+    return fxi->forcedHTPChannels().contains(int(channel))
+        || (ch != nullptr && ch->group() == QLCChannel::Intensity && !fxi->forcedLTPChannels().contains(int(channel)));
 }
 
 QList<EffectInstance::DmxWrite>
@@ -4253,6 +4338,15 @@ EffectInstance::parseIntents(const QJSValue &intents,
         const QList<quint32> &headChannels =
             haveHeadChannels ? facts->headChannels.at(head) : ownChannels;
 
+        /* "mix": this answer is only that far over what is under it, 0 none
+           of it and 1 all (a ring that comes over a wash and goes again).
+           Its dimmer is then a level of its own, not a share of the look's:
+           what it goes over has the look's. */
+        const IntentValue &mixVal = iv(IntentKey::Mix);
+        const bool mixed = !mixVal.isUndefined();
+        const float mix = mixed ? qBound(0.0f, float(mixVal.toNumber()), 1.0f) : 1.0f;
+        const int mixFrom = int(writes.size());
+
         /* Its mode, address and id once a cell: a head's answer asks for
            each of them a dozen times and more, and a step rig has 6,144. */
         const QLCFixtureMode *mode = fxi->fixtureMode();
@@ -4414,7 +4508,8 @@ EffectInstance::parseIntents(const QJSValue &intents,
             {
                 // Base from the scene's Dimmer look; full if the scene sets none.
                 // A scale, not a set: two dimmer effects on it multiply.
-                const uchar base = sceneBaseValue(fid, miCh, fxi->levelCeiling(miCh));
+                const uchar base = mixed ? fxi->levelCeiling(miCh)
+                                         : sceneBaseValue(fid, miCh, fxi->levelCeiling(miCh));
                 const uchar out  = (uchar)qBound(0, (int)qRound(base * mul), 255);
                 writes.append({uniIdx, addrBase + (int)miCh,
                                out, fxid, miCh, /*replace=*/true, mul, base});
@@ -4507,7 +4602,7 @@ EffectInstance::parseIntents(const QJSValue &intents,
         // look Dimmer on that channel (via the scene base), so scaling colour too
         // would double-dim them.
         const float lookColorMul =
-            (fxi->masterIntensityChannel() == QLCChannel::invalid())
+            (!mixed && fxi->masterIntensityChannel() == QLCChannel::invalid())
                 ? (m_lookDimmerOf.isEmpty() ? m_lookDimmer : m_lookDimmerOf.value(fid, m_lookDimmer)) : 1.0f;
         // Write DMX @value onto every channel carrying primary @colour.
         // Returns true if the fixture actually has such an emitter.
@@ -4887,6 +4982,10 @@ EffectInstance::parseIntents(const QJSValue &intents,
                 writes.append({uniIdx, addrBase + (int)pc, values.at(want), fxid, pc});
             }
         }
+
+        if (mixed)
+            mixOver(writes, mixFrom, mix, fxi, headChannels,
+                    facts != m_facts.constEnd() ? facts->sharedDimmer : QLCChannel::invalid());
     }
 
     /* A master dimmer is the fixture's, not a head's: each head of a two-arm
@@ -4913,6 +5012,8 @@ EffectInstance::parseIntents(const QJSValue &intents,
             continue;
         }
         DmxWrite &kept = writes[it.value()];
+        // One dimmer for a bar of pixels: as far in as the most of them is.
+        kept.mix = kept.depth = qMax(kept.mix, w.mix);
         if (w.scale > kept.scale)
         {
             kept.scale = w.scale;
@@ -4923,11 +5024,94 @@ EffectInstance::parseIntents(const QJSValue &intents,
         writes.removeAt(i);
     }
 
+    // A value now, not a share of the look's (its heads are together above).
+    for (DmxWrite &w : writes)
+    {
+        if (!w.mixed)
+            continue;
+        w.scale = -1.0f;
+        // One dimmer for a bar of pixels that keeps its last value: as mixOver() has a head's own.
+        Fixture *fxi = w.shared ? m_doc->fixture(w.fixtureId) : nullptr;
+        if (fxi != nullptr && !startsFromUnder(fxi, w.channel) && !hasSceneBaseValue(w.fixtureId, w.channel))
+        {
+            w.value = uchar(qBound(0, qRound(w.value * w.mix), 255));
+            w.mixed = w.shared = false;
+            w.mix = w.depth = 1.0f;
+            m_mixedLast.insert(upKey(w.fixtureId, w.channel), qMakePair(w, 0));
+        }
+    }
+    letGoOfMixed(writes);
+
     if (isTail())
         holdLookUnderTail(writes);
 
     m_writeHint = int(writes.size());
     return writes;
+}
+
+/** A head's writes from @p from on, only @p mix (0..1) over what is under
+ *  them. A place on a wheel or a speed means nothing part way: those stay
+ *  whole, at 0 too (a wheel turned in the dark, before its light comes up).
+ *  The colour of a light with a dimmer leads its level a little, so one that
+ *  was dark comes up in that colour and not on its way to it. A cell of many
+ *  on @p sharedDimmer doesn't: what it shows is worked out (SharedDimmer). */
+void EffectInstance::mixOver(QList<DmxWrite> &writes, int from, float mix, Fixture *fxi,
+                             const QList<quint32> &headChannels, quint32 sharedDimmer) const
+{
+    bool dims = false;
+    for (int k = from; k < writes.size(); ++k)
+        if (writes.at(k).scale >= 0.0f)
+        {
+            writes[k].shared = writes.at(k).channel == sharedDimmer;
+            dims = dims || !writes.at(k).shared;
+        }
+    const float lead = dims ? 1.0f - (1.0f - mix) * (1.0f - mix) : mix;
+    const QList<int> forcedHTP = fxi->forcedHTPChannels(), forcedLTP = fxi->forcedLTPChannels();
+    for (int k = int(writes.size()) - 1; k >= from; --k)
+    {
+        DmxWrite &w = writes[k];
+        if (w.snap)
+            continue;
+        if (mix <= 0.0f)
+        {
+            writes.removeAt(k);
+            continue;
+        }
+        const float m = w.scale >= 0.0f ? mix : lead;
+        /* What is under it can only be read on a channel that starts each
+           frame from 0 (HTP), or one this look sets. Any other keeps its
+           last value -- this effect's own -- and could never come down: it
+           goes by its share of the value, over nothing. */
+        const QLCChannel *ch = fxi->channel(w.channel);
+        const bool htp = forcedHTP.contains(int(w.channel))
+            || (ch != nullptr && ch->group() == QLCChannel::Intensity && !forcedLTP.contains(int(w.channel)));
+        if (!htp && headChannels.contains(w.channel) && !hasSceneBaseValue(w.fixtureId, w.channel))
+        {
+            w.value = uchar(qBound(0, qRound(w.value * m), 255));
+            w.scale = -1.0f;
+            m_mixedLast.insert(upKey(w.fixtureId, w.channel), qMakePair(w, 0));
+            continue;
+        }
+        w.mixed = true;
+        w.mix = w.depth = m;
+    }
+}
+
+/** Channels mixOver() scaled from nothing keep their last value once the
+ *  answer is gone: put out, for long enough that a frame has it. */
+void EffectInstance::letGoOfMixed(QList<DmxWrite> &writes) const
+{
+    static constexpr int kTicks = 10;
+    for (auto it = m_mixedLast.begin(); it != m_mixedLast.end();)
+    {
+        if (it->second++ > 0)           // 0: written this tick
+        {
+            DmxWrite off = it->first;
+            off.value = 0;
+            writes.append(off);
+        }
+        it = it->second > kTicks ? m_mixedLast.erase(it) : std::next(it);
+    }
 }
 
 void EffectInstance::holdLookUnderTail(QList<DmxWrite> &writes) const

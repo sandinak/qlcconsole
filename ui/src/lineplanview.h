@@ -30,6 +30,7 @@
 
 #include "lineformation.h"
 #include "areacover.h"
+#include "qlcui_export.h"
 
 class Doc;
 class Scene;
@@ -62,7 +63,7 @@ class QLabel;
  * that would sit on another drops a row (with a leader to its light), and
  * one with no room is left to the tooltip.
  */
-class LinePlanView final : public QWidget
+class QLC_UI_EXPORT LinePlanView final : public QWidget
 {
     Q_OBJECT
 

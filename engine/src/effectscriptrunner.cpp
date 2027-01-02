@@ -25,6 +25,9 @@
 #include "outputpatch.h"
 #include "outputrulekeeper.h"
 #include "fadechannel.h"
+#include "fixture.h"
+#include "qlcfixturehead.h"
+#include "qlcfixturemode.h"
 #include "audiocapture.h"
 #include "liveinputs.h"
 
@@ -151,6 +154,7 @@ EffectScriptRunner::EffectScriptRunner(Doc *doc)
     m_tickTimer.start();
     // Operate wants the full rate at once, not at the next idle tick.
     connect(m_doc, &Doc::modeChanged, this, [this](Doc::Mode) { updateTickRate(); });
+    connect(m_doc, &Doc::audioCaptureRestarted, this, &EffectScriptRunner::slotAudioCaptureRestarted);
 
     // Destroy all JS engines before Qt's object tree tears down — QJSEngine
     // V4 GC teardown is expensive and blocks the main thread for seconds.
@@ -1123,32 +1127,47 @@ void EffectScriptRunner::updateAudioSubscription()
     if (wantAudio == m_audioActive)
         return;
 
-    QSharedPointer<AudioCapture> cap = m_doc->audioInputCapture();
-    if (cap.isNull())
-        return;
-    const int bands = 16;
-
     if (wantAudio)
     {
-        connect(cap.data(), SIGNAL(dataProcessed(double*,int,double,quint32)),
-                this, SLOT(slotAudioData(double*,int,double,quint32)));
-        cap->registerBandsNumber(bands);   // starts the capture thread on first use
+        const QSharedPointer<AudioCapture> cap = m_doc->audioInputCapture();
+        if (cap.isNull())
+            return;
+        connect(cap.data(), &AudioCapture::dataProcessed, this, &EffectScriptRunner::slotAudioData);
+        cap->registerBandsNumber(kAudioBands);   // starts the capture thread on first use
+        m_audioCapture = cap;
         m_audioActive = true;
     }
     else
     {
-        cap->unregisterBandsNumber(bands);
-        disconnect(cap.data(), SIGNAL(dataProcessed(double*,int,double,quint32)),
-                   this, SLOT(slotAudioData(double*,int,double,quint32)));
+        const QSharedPointer<AudioCapture> cap = m_audioCapture.toStrongRef();
+        if (!cap.isNull())
+        {
+            cap->unregisterBandsNumber(kAudioBands);
+            disconnect(cap.data(), &AudioCapture::dataProcessed, this, &EffectScriptRunner::slotAudioData);
+        }
+        m_audioCapture.clear();
         m_audioActive = false;
         // Clear the channel so a re-subscribing effect starts from silence.
         setDataChannel(QStringLiteral("audio"), QVariantMap());
     }
 }
 
-void EffectScriptRunner::slotAudioData(double *spectrumBands, int size,
+void EffectScriptRunner::slotAudioCaptureRestarted()
+{
+    if (!m_audioActive)
+        return;
+    m_audioActive = false;          // the one it listened to is gone
+    m_audioCapture.clear();
+    updateAudioSubscription();
+}
+
+void EffectScriptRunner::slotAudioData(const QVector<double> &spectrumBands,
                                        double maxMagnitude, quint32 power)
 {
+    // Sent before the last effect that listens went, or for another's bands
+    const int size = int(spectrumBands.size());
+    if (!m_audioActive || size != kAudioBands)
+        return;
     QVariantList bands;
     bands.reserve(size);
     double peak = 0.0;
@@ -1673,7 +1692,7 @@ void EffectScriptRunner::publishWrites()
             {
                 for (int i = from; i < int(combined.size()); ++i)
                     if (!combined.at(i).whole || inst->isFadingOut())
-                        combined[i].depth = m_sizeMaster
+                        combined[i].depth = m_sizeMaster * combined.at(i).mix
                             * (combined.at(i).multiply ? inst->depthOfShare(combined.at(i))
                                                        : inst->depthFor(combined.at(i).fixtureId, combined.at(i).channel));
             }
@@ -1683,12 +1702,13 @@ void EffectScriptRunner::publishWrites()
                 for (int i = from; i < int(combined.size()); ++i)
                     if (!combined.at(i).snap)
                         combined[i].depth = inst->depthFor(combined.at(i).fixtureId,
-                                                           combined.at(i).channel) * m_sizeMaster;
+                                                           combined.at(i).channel) * m_sizeMaster
+                                            * combined.at(i).mix;
             }
             else if (depth < 1.0f)
                 for (int i = from; i < int(combined.size()); ++i)
                     if (!combined.at(i).snap)
-                        combined[i].depth = depth;
+                        combined[i].depth = depth * combined.at(i).mix;
             for (quint32 sid : inst->tickedScenes())
                 drawn.insert((quint64(sid) << 32) | inst->effectPaletteId());
         }
@@ -1971,17 +1991,26 @@ void EffectScriptRunner::writeDMX(MasterTimer *timer, QList<Universe*> universes
     takeOver(writes, 0);
     takeOver(held, kHeldFader);
 
-    writes = composeWrites(writes);
+    // The bars a ring is on some cells of: theirs are worked out by the fader.
+    QHash<int, QVector<SharedDimmer> > shared;              // fader key -> them
+    const auto compose = [this, &shared](const QList<EffectInstance::DmxWrite> &from, int bits) {
+        QVector<SharedDimmer> of;
+        const QList<EffectInstance::DmxWrite> composed = composeWrites(from, m_doc, &of);
+        for (const SharedDimmer &s : std::as_const(of))
+            shared[s.universe | bits] << s;
+        return composed;
+    };
+    writes = compose(writes, 0);
     QList<QPair<int, int> > parts;                          // up to here -> key bits
     parts << qMakePair(int(writes.size()), 0);
     if (held.isEmpty() == false)
     {
-        writes += composeWrites(held);
+        writes += compose(held, kHeldFader);
         parts << qMakePair(int(writes.size()), kHeldFader);
     }
     for (auto it = apart.constBegin(); it != apart.constEnd(); ++it)
     {
-        writes += composeWrites(it.value());
+        writes += compose(it.value(), it.key());
         parts << qMakePair(int(writes.size()), it.key());
     }
 
@@ -2089,7 +2118,7 @@ void EffectScriptRunner::writeDMX(MasterTimer *timer, QList<Universe*> universes
         QSharedPointer<GenericFader> fader = m_faders.value(it.key());
         // One a channel (composeWrites()): in place when the set is as it was.
         if (!fader.isNull())
-            fader->replaceAllDistinct(it.value());
+            fader->replaceAllDistinct(it.value(), shared.value(it.key()));
     }
 
     QHash<int, uchar> strobing;
@@ -2115,7 +2144,8 @@ void EffectScriptRunner::steadyStrobes(const QList<Universe*> &universes, const 
     m_strobing = still;
 }
 
-QList<EffectInstance::DmxWrite> EffectScriptRunner::composeWrites(const QList<EffectInstance::DmxWrite> &unordered)
+QList<EffectInstance::DmxWrite> EffectScriptRunner::composeWrites(const QList<EffectInstance::DmxWrite> &unordered,
+                                                                  const Doc *doc, QVector<SharedDimmer> *shared)
 {
     // In the look's order, top to bottom: what comes later is lower in the
     // list, and wins.
@@ -2150,6 +2180,14 @@ QList<EffectInstance::DmxWrite> EffectScriptRunner::composeWrites(const QList<Ef
     QList<EffectInstance::DmxWrite> composed;
     QList<float> mul;
     QList<bool> haveSet;
+    /* What is under a channel is scaled by this too: the levels of an effect
+       above one that goes over it part way (DmxWrite::mixed), which scale
+       what that one goes over, and not that one. */
+    QHash<int, float> under;
+    /* The dimmers of @p shared: the ring's level on each, and what the other
+       effects on it leave under that. */
+    QHash<int, int> sharedAt;              // index in composed -> in shared
+    QVector<int> dimmers;                  // and back
     composed.reserve(writes.size());
     mul.reserve(writes.size());
     haveSet.reserve(writes.size());
@@ -2171,13 +2209,110 @@ QList<EffectInstance::DmxWrite> EffectScriptRunner::composeWrites(const QList<Ef
         {
             *slot = int(composed.size()) + (inTable ? 0 : 1);
             composed << w;
+            // From here on, how much of it is a ring's.
+            composed.last().mix = w.mixed ? w.depth : 0.0f;
             mul << wScale;
             haveSet << (w.scale < 0);
+            if (w.shared && shared != nullptr)
+            {
+                SharedDimmer s;
+                s.level = w.value;
+                s.share = w.depth;
+                sharedAt.insert(int(composed.size()) - 1, int(shared->size()));
+                dimmers << int(composed.size()) - 1;
+                shared->append(s);
+            }
             continue;
         }
         const int i = found;
         EffectInstance::DmxWrite &c = composed[i];
-        if (w.scale >= 0)
+        if (shared != nullptr && (w.shared || !sharedAt.isEmpty()))
+        {
+            const int known = sharedAt.value(i, -1);
+            if (w.shared && known < 0)
+            {
+                SharedDimmer s;
+                s.level = w.value;
+                s.share = w.depth;
+                if (!haveSet.at(i) && c.multiply)
+                    s.scale = mul.at(i);
+                else
+                {
+                    s.base = (haveSet.at(i) ? c.value : c.base) * mul.at(i);
+                    s.baseShare = c.depth;
+                }
+                sharedAt.insert(i, int(shared->size()));
+                dimmers << i;
+                shared->append(s);
+            }
+            else if (known >= 0)
+            {
+                SharedDimmer &s = (*shared)[known];
+                if (w.shared)
+                {
+                    // Another ring on it: that far over the first.
+                    const float a = 1.0f - (1.0f - s.share) * (1.0f - w.depth);
+                    if (a > 0.0f)
+                        s.level = (s.level * s.share * (1.0f - w.depth) + w.value * w.depth) / a;
+                    s.share = a;
+                }
+                else
+                {
+                    // Under it, whatever its place in the list (as below).
+                    const bool sets = w.scale < 0;
+                    if (sets || (!w.multiply && s.baseShare <= 0.0f))
+                    {
+                        const float a = 1.0f - (1.0f - s.baseShare) * (1.0f - w.depth);
+                        if (a > 0.0f)
+                            s.base = (s.base * s.baseShare * (1.0f - w.depth)
+                                      + (sets ? w.value : w.base) * w.depth) / a;
+                        s.baseShare = a;
+                    }
+                    s.level *= wScale;
+                    s.base *= wScale;
+                    s.scale *= wScale;
+                }
+            }
+        }
+        if (w.mixed && !haveSet.at(i))
+        {
+            // Over levels alone: over what they leave there.
+            if (c.multiply)
+            {
+                under.insert(i, mul.at(i));
+                c.value = w.value;
+                c.depth = w.depth;
+            }
+            else
+            {
+                const float was = c.base * mul.at(i);
+                const float a = 1.0f - (1.0f - c.depth) * (1.0f - w.depth);
+                c.value = a <= 0.0f ? c.value
+                        : uchar(qBound(0, qRound((was * c.depth * (1.0f - w.depth) + w.value * w.depth) / a), 255));
+                c.depth = a;
+            }
+            mul[i] = 1.0f;
+            c.replace = true;
+            c.htp = c.multiply = false;
+            c.mixed = true;
+            c.mix = w.depth;
+            haveSet[i] = true;
+        }
+        else if (c.mixed && w.scale >= 0)
+        {
+            /* A level under it in the list: of what is there with it over
+               it. One that sets its own base (a Breathe's dimmer) has that
+               under it instead. */
+            if (!w.multiply)
+            {
+                const float a = 1.0f - (1.0f - c.depth) * (1.0f - w.depth);
+                c.value = a <= 0.0f ? c.value
+                        : uchar(qBound(0, qRound((c.value * c.depth + w.base * w.depth * (1.0f - c.depth)) / a), 255));
+                c.depth = a;
+            }
+            mul[i] *= wScale;
+        }
+        else if (w.scale >= 0)
         {
             mul[i] *= wScale;
             /* A level with a dimmer on a head with none (Spotlight Chase
@@ -2214,6 +2349,8 @@ QList<EffectInstance::DmxWrite> EffectScriptRunner::composeWrites(const QList<Ef
                     c.depth = qMax(c.depth, w.depth);
             }
             c.replace = c.replace || w.replace;
+            c.mixed = c.mixed || w.mixed;
+            c.mix = w.mixed ? 1.0f - (1.0f - c.mix) * (1.0f - w.depth) : c.mix * (1.0f - w.depth);
             c.htp = c.htp && w.htp;
             c.multiply = false;             // a value set: scaled, not what is under
             haveSet[i] = true;
@@ -2231,14 +2368,107 @@ QList<EffectInstance::DmxWrite> EffectScriptRunner::composeWrites(const QList<Ef
         }
         // Part way: what is under it is scaled by the dimmers too.
         if (c.depth < 1.0f)
-            c.scale = mul.at(i);
+            c.scale = mul.at(i) * under.value(i, 1.0f);
         if (mul.at(i) == 1.0f && haveSet.at(i))
             continue;
         const int from = haveSet.at(i) ? c.value : c.base;
         c.value = uchar(qBound(0, qRound(from * mul.at(i)), 255));
         c.replace = true;
     }
+    if (shared != nullptr && !shared->isEmpty() && doc != nullptr)
+        fillCells(composed, dimmers, doc, *shared);
     return composed;
+}
+
+void EffectScriptRunner::fillCells(QList<EffectInstance::DmxWrite> &composed, const QVector<int> &dimmers,
+                                   const Doc *doc, QVector<SharedDimmer> &shared)
+{
+    // What the effects write on each of those fixtures, by channel.
+    QHash<quint32, int> of;                 // fixture -> its place in shared
+    QVector<QVector<int> > written(shared.size());
+    for (int s = 0; s < int(shared.size()); ++s)
+    {
+        const EffectInstance::DmxWrite &d = composed.at(dimmers.at(s));
+        const Fixture *fxi = doc->fixture(d.fixtureId);
+        shared[s].fixture = d.fixtureId;
+        shared[s].universe = d.universeId;
+        shared[s].first = d.addr - int(d.channel);
+        shared[s].at = int(d.channel);
+        of.insert(d.fixtureId, s);
+        written[s].fill(-1, fxi != nullptr ? int(fxi->channels()) : 0);
+    }
+    quint32 last = Fixture::invalidId();
+    int lastAt = -1;
+    const int count = int(composed.size());
+    for (int i = 0; i < count; ++i)
+    {
+        const EffectInstance::DmxWrite &w = composed.at(i);
+        if (w.fixtureId != last)
+        {
+            last = w.fixtureId;
+            lastAt = of.value(last, -1);
+        }
+        if (lastAt >= 0 && int(w.channel) < int(written.at(lastAt).size()))
+            written[lastAt][int(w.channel)] = i;
+    }
+
+    for (int s = 0; s < int(shared.size()); ++s)
+    {
+        const EffectInstance::DmxWrite dimmer = composed.at(dimmers.at(s));
+        Fixture *fxi = doc->fixture(dimmer.fixtureId);
+        // (One with no address is shown, not sent: nothing under it to read.)
+        const QLCFixtureMode *mode = fxi != nullptr && fxi->isPatched() ? fxi->fixtureMode() : nullptr;
+        if (mode == nullptr)
+            continue;
+        const QList<int> forcedHTP = fxi->forcedHTPChannels(), forcedLTP = fxi->forcedLTPChannels();
+        const QVector<QLCFixtureHead> heads = mode->heads();
+        for (const QLCFixtureHead &head : heads)
+            for (quint32 c : head.channels())
+            {
+                const QLCChannel *ch = mode->channel(c);
+                if (c == dimmer.channel || int(c) >= int(written.at(s).size()) || !SharedDimmer::isEmitter(ch))
+                    continue;
+                const bool htp = forcedHTP.contains(int(c))
+                    || (ch->group() == QLCChannel::Intensity && !forcedLTP.contains(int(c)));
+                SharedDimmer::Cell cell;
+                cell.at = int(c);
+                const int at = written.at(s).at(int(c));
+                written[s][int(c)] = -2;            // in two heads: once
+                if (at >= 0)
+                {
+                    const EffectInstance::DmxWrite &w = composed.at(at);
+                    if (!htp && !w.mixed)
+                        continue;           // it keeps its last value: nothing under it to read
+                    if (w.scale >= 0.0f)
+                        cell.scale = w.scale;
+                    if (!w.multiply)
+                    {
+                        cell.value = w.value;
+                        cell.depth = w.depth;
+                        cell.ring = w.mixed ? qMin(w.mix, w.depth) : 0.0f;
+                        cell.adds = !w.replace && htp;
+                    }
+                }
+                else if (at == -1 && htp)
+                {
+                    /* No effect is on it: what is under it, and the fader's
+                       too, or a Fade and Stop would fade the dimmer of a
+                       ring over the cue's own colour. */
+                    EffectInstance::DmxWrite w = dimmer;
+                    w.channel = c;
+                    w.addr = shared.at(s).first + int(c);
+                    w.value = w.base = 0;
+                    w.replace = w.multiply = true;
+                    w.scale = w.depth = 1.0f;
+                    w.mixed = w.shared = false;
+                    composed << w;
+                }
+                else
+                    continue;
+                shared[s].cells << cell;
+            }
+    }
+    shared.removeIf([](const SharedDimmer &bar) { return bar.cells.isEmpty(); });
 }
 
 QHash<quint32, QString> EffectScriptRunner::failures() const

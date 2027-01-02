@@ -34,6 +34,7 @@ AlsaMidiInputThread::AlsaMidiInputThread(snd_seq_t* alsa,
     , m_alsa(alsa)
     , m_destinationAddress(new snd_seq_addr_t)
     , m_running(false)
+    , m_changed(false)
 {
     qDebug() << Q_FUNC_INFO;
 
@@ -80,9 +81,14 @@ bool AlsaMidiInputThread::addDevice(AlsaMidiInputDevice* device)
     m_devices.insert(uid, device);
     m_changed = true;
 
-    /* Start the poller thread in case it's not running */
-    if (m_running == false && isRunning() == false)
+    /* Start the poller thread in case it's not running. Said here, not by the
+       thread itself: a stop() that came before it had begun was forgotten, and
+       waited for it for good. */
+    if (m_running == false)
+    {
+        m_running = true;
         start();
+    }
 
     return true;
 }
@@ -167,7 +173,6 @@ void AlsaMidiInputThread::run()
     int npfd = 0;
 
     QMutexLocker locker(&m_mutex);
-    m_running = true;
     while (m_running == true)
     {
         if (m_changed == true)
@@ -224,83 +229,85 @@ void AlsaMidiInputThread::readEvent()
 
         //qDebug() << "ALSA MIDI event received!" << ev->type;
 
-        if (snd_seq_ev_is_control_type(ev))
+        /* By the event's own type: ALSA counts a key's pressure among the
+           notes, and MIDI Time Code and SysEx in no class of their own. */
+        switch (ev->type)
         {
-            switch (ev->type)
-            {
-                case SND_SEQ_EVENT_PGMCHANGE:
-                    cmd = MIDI_PROGRAM_CHANGE | ev->data.control.channel;
-                    data1 = ev->data.control.value;
-                    data2 = 127;
-                break;
+            case SND_SEQ_EVENT_PGMCHANGE:
+                cmd = MIDI_PROGRAM_CHANGE | ev->data.control.channel;
+                data1 = ev->data.control.value;
+                data2 = 127;
+            break;
 
-                case SND_SEQ_EVENT_CONTROLLER:
-                    cmd = MIDI_CONTROL_CHANGE | ev->data.control.channel;
-                    data1 = ev->data.control.param;
-                    data2 = ev->data.control.value;
-                break;
+            case SND_SEQ_EVENT_CONTROLLER:
+                cmd = MIDI_CONTROL_CHANGE | ev->data.control.channel;
+                data1 = ev->data.control.param;
+                data2 = ev->data.control.value;
+            break;
 
-                case SND_SEQ_EVENT_PITCHBEND:
-                    cmd = MIDI_PITCH_WHEEL | ev->data.control.channel;
-                    data1 = (ev->data.control.value + 8192) & 0x7f;
-                    data2 = (ev->data.control.value + 8192) >> 7;
-                break;
+            case SND_SEQ_EVENT_PITCHBEND:
+                cmd = MIDI_PITCH_WHEEL | ev->data.control.channel;
+                data1 = (ev->data.control.value + 8192) & 0x7f;
+                data2 = (ev->data.control.value + 8192) >> 7;
+            break;
 
-                case SND_SEQ_EVENT_KEYPRESS:
-                    cmd = MIDI_NOTE_AFTERTOUCH | ev->data.note.channel;
-                    data1 = ev->data.note.note;
-                    data2 = ev->data.note.velocity;
-                break;
+            case SND_SEQ_EVENT_KEYPRESS:
+                cmd = MIDI_NOTE_AFTERTOUCH | ev->data.note.channel;
+                data1 = ev->data.note.note;
+                data2 = ev->data.note.velocity;
+            break;
 
-                case SND_SEQ_EVENT_CHANPRESS:
-                    cmd = MIDI_CHANNEL_AFTERTOUCH | ev->data.control.channel;
-                    data1 = ev->data.control.value;
-                break;
+            case SND_SEQ_EVENT_CHANPRESS:
+                cmd = MIDI_CHANNEL_AFTERTOUCH | ev->data.control.channel;
+                data1 = ev->data.control.value;
+            break;
 
-                case SND_SEQ_EVENT_QFRAME:
-                    // MIDI Time Code quarter-frame. Feed the decoder directly
-                    // and leave cmd = 0 so it is not treated as input below.
-                    device->feedMTCQuarterFrame(uchar(ev->data.control.value & 0xFF));
-                    cmd = 0;
-                break;
+            case SND_SEQ_EVENT_QFRAME:
+                // MIDI Time Code quarter-frame. Feed the decoder directly
+                // and leave cmd = 0 so it is not treated as input below.
+                device->feedMTCQuarterFrame(uchar(ev->data.control.value & 0xFF));
+            break;
 
-                case SND_SEQ_EVENT_SYSEX:
-                    // A SysEx message, or a chunk of a long one (MIDI Show
-                    // Control, full-frame MTC); not channel input.
-                    device->feedSysEx(static_cast<const uchar *>(ev->data.ext.ptr),
-                                      int(ev->data.ext.len));
-                    cmd = 0;
-                break;
+            case SND_SEQ_EVENT_SYSEX:
+                // A SysEx message, or a chunk of a long one (MIDI Show
+                // Control, full-frame MTC); not channel input.
+                device->feedSysEx(static_cast<const uchar *>(ev->data.ext.ptr),
+                                  int(ev->data.ext.len));
+            break;
 
-                default:
-                break;
-            }
-        }
-        else if (snd_seq_ev_is_note_type(ev))
-        {
-            if (ev->type == SND_SEQ_EVENT_NOTEOFF)
-                cmd = MIDI_NOTE_OFF | ev->data.note.channel;
-            else if (ev->data.note.velocity == 0 && ev->data.note.off_velocity == 0)
-                cmd = MIDI_NOTE_OFF | ev->data.note.channel;
-            else
-                cmd = MIDI_NOTE_ON | ev->data.note.channel;
-            data1 = ev->data.note.note;
-            data2 = ev->data.note.velocity;
-        }
-        else if (snd_seq_ev_is_queue_type(ev))
-        {
-            if (device->processMBC(ev->type) == false)
-                continue;
-            if (ev->type == SND_SEQ_EVENT_START)
-                cmd = MIDI_BEAT_START;
-            else if (ev->type == SND_SEQ_EVENT_STOP)
-                cmd = MIDI_BEAT_STOP;
-            else if (ev->type == SND_SEQ_EVENT_CONTINUE)
-                cmd = MIDI_BEAT_CONTINUE;
-            else if (ev->type == SND_SEQ_EVENT_CLOCK)
-                cmd = MIDI_BEAT_CLOCK;
+            case SND_SEQ_EVENT_NOTE:
+            case SND_SEQ_EVENT_NOTEON:
+            case SND_SEQ_EVENT_NOTEOFF:
+                if (ev->type == SND_SEQ_EVENT_NOTEOFF)
+                    cmd = MIDI_NOTE_OFF | ev->data.note.channel;
+                else if (ev->data.note.velocity == 0 && ev->data.note.off_velocity == 0)
+                    cmd = MIDI_NOTE_OFF | ev->data.note.channel;
+                else
+                    cmd = MIDI_NOTE_ON | ev->data.note.channel;
+                data1 = ev->data.note.note;
+                data2 = ev->data.note.velocity;
+            break;
 
-            qDebug()  << "MIDI clock: " << cmd;
+            case SND_SEQ_EVENT_START:
+            case SND_SEQ_EVENT_STOP:
+            case SND_SEQ_EVENT_CONTINUE:
+            case SND_SEQ_EVENT_CLOCK:
+                if (device->processMBC(ev->type) == false)
+                    continue;
+                if (ev->type == SND_SEQ_EVENT_START)
+                    cmd = MIDI_BEAT_START;
+                else if (ev->type == SND_SEQ_EVENT_STOP)
+                    cmd = MIDI_BEAT_STOP;
+                else if (ev->type == SND_SEQ_EVENT_CONTINUE)
+                    cmd = MIDI_BEAT_CONTINUE;
+                else
+                    cmd = MIDI_BEAT_CLOCK;
+
+                qDebug()  << "MIDI clock: " << cmd;
+            break;
+
+            default:
+            break;
         }
 
         // ALSA API is a bit controversial on this. snd_seq_event_input() says

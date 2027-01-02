@@ -16,6 +16,7 @@
 #include <QtMath>
 
 #include "qlcfixturehead.h"
+#include "qlcfile.h"
 #include "scenetransition.h"
 #include "righeads.h"
 #include "fixture.h"
@@ -99,7 +100,7 @@ bool SceneTransition::loadXML(QXmlStreamReader &root, QString &kind)
     if (a.hasAttribute(QStringLiteral("Time")))
         time = a.value(QStringLiteral("Time")).toUInt();
     if (a.hasAttribute(QStringLiteral("Soft")))
-        softness = qBound(0.0, a.value(QStringLiteral("Soft")).toDouble(), 1.0);
+        softness = qBound(0.0, QLCFile::number(a.value(QStringLiteral("Soft"))), 1.0);
     root.skipCurrentElement();
     return true;
 }

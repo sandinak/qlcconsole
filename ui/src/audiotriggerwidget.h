@@ -21,6 +21,7 @@
 #define AUDIOTRIGGERWIDGET_H
 
 #include <QWidget>
+#include <QVector>
 
 /** @addtogroup ui_vc_widgets
  * @{
@@ -44,16 +45,18 @@ public:
 signals:
 
 public slots:
-    void displaySpectrum(double *spectrumData, double maxMagnitude, quint32 power);
+    /** @a spectrumData: as many bands as barsNumber(), or it isn't this one's */
+    void displaySpectrum(const QVector<double> &spectrumData, double maxMagnitude, quint32 power);
 
 protected:
     void resizeEvent (QResizeEvent *e) override;
     void paintEvent(QPaintEvent* e) override;
 
 private:
-    double *m_spectrumBands;
-    int m_spectrumHeight;
-    quint32 m_volumeBarHeight;
+    /** 0 to 1, whatever is drawn of them: what the bars start follows them
+     *  on a page that was never opened too */
+    QVector<double> m_spectrumBands;
+    double m_volume;
 
     int m_barsNumber;
     float m_barWidth;

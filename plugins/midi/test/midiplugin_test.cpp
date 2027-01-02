@@ -20,10 +20,12 @@
 #include <QtTest>
 #include <QSettings>
 #include <QSignalSpy>
+#include <thread>
 
 #include "midiplugin_test.h"
 #include "midienumerator.h"
 #include "midiinputdevice.h"
+#include "midilocks.h"
 #include "midioutputdevice.h"
 #include "midiplugin.h"
 #include "midiprotocol.h"
@@ -71,7 +73,17 @@ public:
     void close() override { m_open = false; }
     bool isOpen() const override { return m_open; }
     void writeChannel(ushort, uchar) override {}
-    void writeUniverse(const QByteArray &universe) override { universes << universe; }
+    void writeUniverse(const QByteArray &universe) override
+    {
+        universes << universe;
+        // Taken by the frame that writes: the list of boards waits for it
+        std::thread([this]() {
+            if (MidiOutputsLock::mutex()->tryLock())
+                MidiOutputsLock::mutex()->unlock();
+            else
+                heldAsItWrote++;
+        }).join();
+    }
     void writeFeedback(uchar cmd, uchar data1, uchar data2) override
     {
         if (m_open)
@@ -83,6 +95,7 @@ public:
             sent << message;
     }
     QList<QByteArray> sent, universes;
+    int heldAsItWrote = 0;
 private:
     bool m_open = false;
 };
@@ -355,6 +368,8 @@ void MidiPlugin_Test::linesThatAreNotThere()
     QVERIFY(output(0)->universes.isEmpty());
     m_plugin->writeUniverse(0, 0, QByteArray(512, 1), true);
     QCOMPARE(output(0)->universes.size(), 1);
+    // Under the lock a board that goes takes: its list never changes under a frame
+    QCOMPARE(output(0)->heldAsItWrote, 1);
 }
 
 QTEST_MAIN(MidiPlugin_Test)

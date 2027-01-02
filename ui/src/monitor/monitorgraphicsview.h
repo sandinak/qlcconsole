@@ -2012,6 +2012,10 @@ private:
     QList<UndoEntry> m_moveUndo;
     /** Steps undone that can be done again, newest last; a new step clears it. */
     QList<UndoEntry> m_moveRedo;
+    /** Undo and Redo of a step from before the patch was locked ask first;
+     *  neither does anything while they do. */
+    bool unlockedToGoBack(const QString &what);
+    bool m_askingToGoBack = false;
     QElapsedTimer m_lastEdit;     ///< since the last step was put on the undo stack
     bool m_redoing = false;       ///< in redoLast(): a push keeps m_moveRedo
     int m_undoBatch = 0;          ///< last batch number handed out

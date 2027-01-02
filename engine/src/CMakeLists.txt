@@ -128,6 +128,7 @@ add_library(${module_name} SHARED
     showtreecommandtyped.cpp
     showtreecommandtry.cpp
     showtreecommandchange.cpp
+    shareddimmer.h
     showtreecontroller.cpp showtreecontroller.h
     showtreereplay.cpp
     showtreetry.cpp
@@ -166,6 +167,7 @@ add_library(${module_name} SHARED
     colourmix.cpp colourmix.h
     beamlanding.cpp beamlanding.h
     beamocclusion.cpp beamocclusion.h
+    betweenframes.cpp betweenframes.h
     lightmap.cpp lightmap.h
     stageplatform.cpp stageplatform.h
     nolightzone.cpp nolightzone.h
@@ -282,6 +284,7 @@ add_library(${module_name} SHARED
     scriptwatch.cpp scriptwatch.h
     effectscriptcache.cpp effectscriptcache.h
     lookstackcheck.cpp lookstackcheck.h
+    effectfile.cpp effectfile.h
     effectpresetcache.cpp effectpresetcache.h
     qlcbundle.cpp qlcbundle.h
     bundlecache.cpp bundlecache.h

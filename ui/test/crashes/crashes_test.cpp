@@ -27,8 +27,13 @@
 #include <QDoubleSpinBox>
 #include <QMenu>
 #include <QMessageBox>
+#include <QRegularExpression>
+#include <QSemaphore>
 #include <QSettings>
+#include <QStyledItemDelegate>
+#include <QThreadPool>
 #include <QTimer>
+#include <QTreeWidget>
 #include <QTreeWidgetItemIterator>
 #include <QtTest>
 
@@ -37,26 +42,39 @@
 #define protected public
 #include "addchannelsgroup.h"
 #include "addfixture.h"
+#include "addrgbpanel.h"
 #include "app.h"
 #include "audiosettingspanel.h"
 #include "channelsselection.h"
+#include "dmxmonitorwindow.h"
+#include "fixturegroupsource.h"
 #include "fixturemanager.h"
 #include "fixtureremap.h"
+#include "fixturetreewidget.h"
 #include "functionmanager.h"
 #include "functionstreewidget.h"
+#include "inputoutputmanager.h"
 #include "mastertimer.h"
 #include "monitor.h"
 #include "monitorgraphicsview.h"
+#include "rgbmatrix.h"
+#include "rgbmatrixeditor.h"
+#include "monitorinventorypanel.h"
+#include "playbackslider.h"
 #include "simpledesk.h"
 #include "simpledeskengine.h"
+#include "structurestudioview.h"
 #include "vcslider.h"
 #include "vcxypad.h"
 #include "vcxypadarea.h"
 #include "vcxypadfixture.h"
 #include "vcxypadproperties.h"
+#include "zraster.h"
 #undef protected
 #undef private
 
+#include "boardtransport.h"
+#include "controlmap.h"
 #include "crashes_test.h"
 #include "channelsgroup.h"
 #include "chaser.h"
@@ -65,14 +83,17 @@
 #include "cuestack.h"
 #include "doc.h"
 #include "fixture.h"
+#include "fixturegroup.h"
 #include "genericfader.h"
 #include "inputoutputmap.h"
 #include "monitorproperties.h"
 #include "qlcchannel.h"
 #include "qlcfixturedef.h"
 #include "qlcfixturemode.h"
+#include "qlcpalette.h"
 #include "scene.h"
 #include "script.h"
+#include "showtreecontroller.h"
 #include "universe.h"
 
 namespace
@@ -202,6 +223,44 @@ void Crashes_Test::aShowFromTheWebUnderAnOpenWindow()
     QCOMPARE(doc->fixture(7)->name(), QStringLiteral("From the web"));
 }
 
+/* UNDO on a board (BoardTransport asks openWindow()) took a light just added
+   from under its own Fixture Properties: OK then wrote to it. */
+void Crashes_Test::aBoardsUndoWaitsForAnOpenWindow()
+{
+    Doc *doc = m_app->doc();
+    BoardTransport *bt = doc->controlMap()->transport();
+    Fixture *f = new Fixture(doc);
+    f->setChannels(4);
+    QVERIFY(doc->addFixture(f));
+    m_app->showContext(QStringLiteral("Lighting Studio"));
+    QCOMPARE(bt->openWindow(), QString());
+
+    QString inProperties, inMenu, inQuestion;
+    QTimer::singleShot(300, m_app, [&]() {
+        inProperties = bt->openWindow();
+        QTimer::singleShot(100, m_app, [&]() {
+            inMenu = bt->openWindow();
+            QApplication::activePopupWidget()->close();
+        });
+        QMenu menu;
+        menu.addAction("One");
+        menu.exec(QPoint(200, 200));
+        QTimer::singleShot(100, m_app, [&]() {
+            inQuestion = bt->openWindow();
+            QApplication::activeModalWidget()->close();
+        });
+        QMessageBox::question(m_app, QString(), "Sure?", QMessageBox::Yes | QMessageBox::No);
+        for (QWidget *w : QApplication::topLevelWidgets())
+            if (w->isVisible() && w->windowTitle().startsWith(QStringLiteral("Fixture Properties")))
+                w->close();
+    });
+    Monitor::instance()->editFixturesProperties({ f->id() });
+    QVERIFY2(inProperties.startsWith(QStringLiteral("Fixture Properties")), qPrintable(inProperties));
+    QVERIFY(!inMenu.isEmpty() && inMenu != inProperties);
+    QVERIFY(!inQuestion.isEmpty() && inQuestion != inProperties);
+    QCOMPARE(bt->openWindow(), QString());
+}
+
 void Crashes_Test::anotherShowWhileALightFlashes()
 {
     Doc *doc = m_app->doc();
@@ -301,6 +360,34 @@ void Crashes_Test::anotherShowWhileSimpleDeskPlays()
     m_app->slotLoadDocFromMemory(anotherShow());
     QMutexLocker locker(&doc->masterTimer()->m_dmxSourceListMutex);
     QVERIFY(!doc->masterTimer()->m_dmxSourceList.contains(gone));
+}
+
+/* Simple Desk shows as many playbacks as fit. The last one selected, then a
+   narrower window: its slider was gone, and the next show opened, or the next
+   playback selected, reached for it. */
+void Crashes_Test::aPlaybackSelectedThenANarrowerWindow()
+{
+    SimpleDesk *desk = SimpleDesk::instance();
+    auto wide = [desk](int w) {
+        QResizeEvent e(QSize(w, 700), desk->size());
+        QApplication::sendEvent(desk, &e);
+        QList<PlaybackSlider *> all = desk->findChildren<PlaybackSlider *>();
+        std::sort(all.begin(), all.end(), [](PlaybackSlider *a, PlaybackSlider *b) {
+            return a->property("playback").toUInt() < b->property("playback").toUInt();
+        });
+        return all;
+    };
+    const QList<PlaybackSlider *> many = wide(1700);
+    QVERIFY(many.size() > 10);
+    emit many.last()->selected();
+    const QList<PlaybackSlider *> few = wide(500);
+    QVERIFY(few.size() > 1 && few.size() < many.size());
+    emit few.first()->selected();                       // the next one selected
+    emit wide(1700).last()->selected();
+    wide(20);                                           // as narrow as it gets: one stays
+    m_app->slotLoadDocFromMemory(anotherShow());        // and the next show
+    QVERIFY(m_app->doc()->fixture(7) != nullptr);
+    QVERIFY(!desk->findChildren<PlaybackSlider *>().isEmpty());
 }
 
 /** The last universe can be deleted with lights in it (the app asks, and says
@@ -537,6 +624,340 @@ void Crashes_Test::aNewFunctionWithAnotherKindsHeadingSelected()
     stray->setPath("Chaser/");
     QVERIFY(doc->addFunction(stray));
     QVERIFY(tree->functionItem(stray) != nullptr);
+}
+
+/* Remap Fixtures: the cues on a group that changed were made again between two
+   functions, and one no cue had any more was deleted under the list being gone
+   through. Now once, when all is remapped. */
+void Crashes_Test::remapWithACueOnAGroup_data()
+{
+    QTest::addColumn<bool>("mapped");
+    QTest::newRow("its lights cloned and moved") << true;
+    QTest::newRow("its lights left out") << false;
+}
+
+void Crashes_Test::remapWithACueOnAGroup()
+{
+    QFETCH(bool, mapped);
+    Doc *doc = m_app->doc();
+    m_app->clearDocument();
+    FixtureGroup *all = new FixtureGroup(doc);
+    FixtureGroup *left = new FixtureGroup(doc);
+    QVERIFY(doc->addFixtureGroup(all) && doc->addFixtureGroup(left));
+    for (int i = 0; i < 3; ++i)
+    {
+        Fixture *light = new Fixture(doc);
+        light->setName(QStringLiteral("Par %1").arg(i));
+        light->setChannels(1);
+        light->setAddress(quint32(10 + i));
+        QVERIFY(doc->addFixture(light));
+        if (i > 0)
+            QVERIFY(all->assignFixture(light->id()));
+        if (i == 1)
+            QVERIFY(left->assignFixture(light->id()));
+    }
+    QVERIFY(doc->deleteFixture(doc->fixtures().first()->id()));     // so a clone has another number
+    for (int i = 0; i < 20; ++i)        // the show's own, to be gone through
+        QVERIFY(doc->addFunction(new Scene(doc)));
+
+    // The left light is its own layer's: the layer on them all leaves it out.
+    ShowTreeController *tree = doc->showTree();
+    const quint32 cue = tree->addCue(tree->addCueList(tree->addProduction("Show"), "List"), -1, "On");
+    quint32 full = QLCPalette::invalidId();
+    for (FixtureGroup *group : { all, left })
+    {
+        QLCPalette *level = new QLCPalette(QLCPalette::Dimmer, doc);
+        level->setValue(group == all ? 255 : 127);
+        QVERIFY(doc->addPalette(level));
+        if (group == all)
+            full = level->id();
+        ShowTree::Target on;
+        on.groups << group->id();
+        QVERIFY(tree->setLayerLook(cue, tree->addLayer(cue, on), tree->lookForPalette(level->id())));
+    }
+    const auto leftOut = [&]() {
+        for (quint32 id : doc->function(tree->cue(cue)->collection)->components())
+            if (const Scene *s = qobject_cast<const Scene *>(doc->function(id)))
+                if (s->fixtureGroups().contains(all->id()))
+                    return s->excludedFixtures(full);
+        return QList<quint32>();        // on no light: nothing to play
+    };
+    QTRY_COMPARE(leftOut(), left->fixtureList());
+    QCOMPARE(leftOut().size(), 1);
+
+    QTemporaryDir folder;
+    FixtureRemap remap(doc, m_app);
+    // A show with no file is offered no name, and OK asks for one.
+    remap.m_targetProjectLabel->setText(folder.filePath(QStringLiteral("Remapped.qlcc")));
+    if (mapped)
+    {
+        for (QTreeWidgetItemIterator it(remap.m_sourceTree); *it != nullptr; ++it)
+            if ((*it)->text(0).startsWith(QStringLiteral("Par ")))
+            {
+                remap.m_sourceTree->clearSelection();
+                (*it)->setSelected(true);
+                remap.slotCloneSourceFixture();
+            }
+        QCOMPARE(remap.m_targetDoc->fixtures().size(), 2);
+    }
+    int gone = 0;
+    const QMetaObject::Connection said = connect(doc, &Doc::functionRemoved, this, [&]() { ++gone; });
+    remap.accept();
+    QCOMPARE(gone, 0);
+    QCOMPARE(left->fixtureList().size(), mapped ? 1 : 0);
+
+    // And then, once: the cue is on what the groups have now.
+    QTRY_VERIFY(gone > 0);
+    QCOMPARE(leftOut(), left->fixtureList());
+    disconnect(said);
+    m_app->clearDocument();
+}
+
+/* "None" picked as the group in the RGB Matrix editor: the preview's dots went
+   with its picture, and once more with the next pattern, or as it closed. */
+void Crashes_Test::aMatrixWithItsGroupTakenAway()
+{
+    Doc *doc = m_app->doc();
+    FixtureGroup *group = new FixtureGroup(doc);
+    group->setSize(QSize(3, 1));
+    for (int i = 0; i < 3; ++i)
+    {
+        Fixture *light = new Fixture(doc);
+        light->setChannels(1);
+        light->setAddress(quint32(10 + i));
+        QVERIFY(doc->addFixture(light));
+        group->assignHead(QLCPoint(i, 0), GroupHead(light->id(), 0));
+    }
+    QVERIFY(doc->addFixtureGroup(group));
+    RGBMatrix *matrix = new RGBMatrix(doc);
+    matrix->setAlgorithm(RGBAlgorithm::algorithm(doc, QStringLiteral("Plain Color")));
+    matrix->setFixtureGroup(group->id());
+    QVERIFY(doc->addFunction(matrix));
+    {
+        RGBMatrixEditor editor(nullptr, matrix, doc);
+        QCOMPARE(int(editor.m_previewHash.size()), 3);
+        const int none = editor.m_fixtureGroupCombo->findText(editor.tr("None"));
+        QVERIFY(none >= 0);
+        editor.slotFixtureGroupActivated(none);
+        QCOMPARE(int(editor.m_previewHash.size()), 0);
+        QVERIFY(!editor.m_previewTimer->isActive());
+        editor.slotPatternActivated(editor.m_patternCombo->currentIndex());
+        // The group again, then none, and closed.
+        editor.slotFixtureGroupActivated(editor.m_fixtureGroupCombo->findData(group->id()));
+        QCOMPARE(int(editor.m_previewHash.size()), 3);
+        editor.slotFixtureGroupActivated(none);
+    }
+    m_app->clearDocument();
+}
+
+void Crashes_Test::aBigRgbPanel()
+{
+    m_app->showContext(QStringLiteral("Fixtures"));
+    int changes = 0;
+    connect(m_app->doc(), &Doc::fixtureGroupChanged, this, [&changes]() { ++changes; });
+    QTimer::singleShot(0, m_app, []() {
+        AddRGBPanel *panel = qobject_cast<AddRGBPanel *>(QApplication::activeModalWidget());
+        if (panel == nullptr)
+            return;
+        panel->m_columnSpin->setValue(16);
+        panel->m_rowSpin->setValue(40);
+        panel->accept();
+    });
+    FixtureManager::instance()->slotAddRGBPanel();
+    const QList<FixtureGroup *> groups = m_app->doc()->fixtureGroups();
+    QCOMPARE(groups.size(), 1);
+    QCOMPARE(groups.first()->headList().size(), 16 * 40);
+    QVERIFY2(changes >= 1 && changes < 5, qPrintable(QString::number(changes)));
+}
+
+void Crashes_Test::manyLightsAtOnce()
+{
+    m_app->showContext(QStringLiteral("Lighting Studio"));
+    MonitorInventoryPanel *waiting = Monitor::instance()->m_inventoryPanel;
+    QVERIFY(waiting != nullptr);
+    m_app->showContext(QStringLiteral("Programming"));
+    FixtureGroupSource *groups = m_app->findChild<FixtureGroupSource *>();
+    QVERIFY(groups != nullptr);
+    QTest::qWait(0);
+    Doc *doc = m_app->doc();
+    QSignalSpy rebuilt(groups->model(), &QAbstractItemModel::modelReset);
+    QSignalSpy listed(waiting->m_tree->model(), &QAbstractItemModel::modelReset);
+    for (int i = 0; i < 200; ++i)
+    {
+        Fixture *f = new Fixture(doc);
+        f->setName(QStringLiteral("Light %1").arg(i));
+        f->setAddress(quint32(i));
+        f->setChannels(1);
+        QVERIFY(doc->addFixture(f));
+    }
+    QTRY_VERIFY(!groups->m_more.isActive());
+    QVERIFY2(rebuilt.count() <= 3, qPrintable(QString::number(rebuilt.count())));
+    QTRY_VERIFY(!waiting->m_reloadQueued);
+    QVERIFY2(listed.count() <= 3, qPrintable(QString::number(listed.count())));
+    // All there, the last one too.
+    int lights = 0;
+    for (QTreeWidgetItemIterator it(groups); *it != nullptr; ++it)
+        lights += (*it)->data(0, FixtureGroupSource::KindRole).toInt() == FixtureGroupSource::FixtureNode;
+    QCOMPARE(lights, 200);
+}
+
+void Crashes_Test::theRigIsDrawnWhileSongsAreRead()
+{
+    /* The Timeline reads its songs on the global pool, seconds each. Here
+       every thread of it is busy until the light is on the picture. */
+    QThreadPool *pool = QThreadPool::globalInstance();
+    QSemaphore begun, over;
+    std::atomic<int> gaveUp{0};
+    const int songs = pool->maxThreadCount();
+    for (int i = 0; i < songs; ++i)
+        pool->start([&]() {
+            begun.release();
+            if (!over.tryAcquire(1, 3000))
+                ++gaveUp;
+        });
+    begun.acquire(songs);
+    QImage frame(900, 600, QImage::Format_ARGB32_Premultiplied);
+    frame.fill(qRgb(0, 0, 0));
+    QImage light(frame.size(), frame.format());
+    light.fill(qRgb(0, 0, 50));
+    ZRaster::composeLight(frame, light, QPoint(0, 0));
+    over.release(songs);
+    pool->waitForDone();
+    QCOMPARE(gaveUp.load(), 0);
+    for (int y = 0; y < frame.height(); y += 7)
+        QCOMPARE(frame.pixel(450, y), qRgb(0, 0, 50));
+}
+
+namespace
+{
+/** How many cells' sizes were asked for */
+class SizeCounter final : public QStyledItemDelegate
+{
+public:
+    mutable int asked = 0;
+    QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override
+    {
+        ++asked;
+        return QStyledItemDelegate::sizeHint(option, index);
+    }
+};
+}
+
+void Crashes_Test::expandAllInABigFixtureList()
+{
+    const int count = 100;
+    Doc *doc = m_app->doc();
+    for (int i = 0; i < count; ++i)
+    {
+        Fixture *f = new Fixture(doc);
+        f->setName(QStringLiteral("Light %1").arg(i));
+        f->setAddress(quint32(i));
+        f->setChannels(1);
+        QVERIFY(doc->addFixture(f));
+        FixtureGroup *g = new FixtureGroup(doc);
+        g->setName(QStringLiteral("Group %1").arg(i));
+        g->assignFixture(f->id());
+        QVERIFY(doc->addFixtureGroup(g));
+    }
+    m_app->showContext(QStringLiteral("Fixtures"));
+    QTreeWidget *list = FixtureManager::instance()->m_fixtures_tree;
+    list->collapseAll();
+    QTest::qWait(50);
+    SizeCounter counter;
+    list->setItemDelegate(&counter);
+    list->expandAll();
+    QTRY_VERIFY(!list->property("columnsFitSoon").toBool());
+    const int rows = 2 * count + 20;        // the groups, their lights and the folders
+    QVERIFY2(counter.asked <= 6 * rows * list->columnCount(), qPrintable(QString::number(counter.asked)));
+    // And they do fit.
+    QVERIFY(list->columnWidth(0) >= static_cast<QAbstractItemView *>(list)->sizeHintForColumn(0));
+    list->setItemDelegate(nullptr);
+}
+
+namespace
+{
+class BoxCounter final : public QObject
+{
+public:
+    int boxes = 0;
+
+protected:
+    bool eventFilter(QObject *, QEvent *e) override
+    {
+        boxes += e->type() == QEvent::ChildAdded ? 1 : 0;
+        return false;
+    }
+};
+}
+
+void Crashes_Test::aBigShowWithTheDmxMonitorOpen()
+{
+    const int lights = 120;
+    QString xml = anotherShow();
+    QString more;
+    for (int i = 0; i < lights - 1; ++i)
+        more += QStringLiteral("<Fixture><Manufacturer>Generic</Manufacturer><Model>Generic</Model><Mode>Generic</Mode>"
+                               "<ID>%1</ID><Name>Light %1</Name><Universe>0</Universe><Address>%2</Address>"
+                               "<Channels>1</Channels></Fixture>").arg(100 + i).arg(60 + i);
+    xml.replace(QStringLiteral("</Engine>"), more + QStringLiteral("</Engine>"));
+
+    m_app->slotDmxMonitor();
+    DmxMonitorWindow *window = m_app->findChild<DmxMonitorWindow *>("dmxMonitorWindow");
+    QVERIFY(window != nullptr && window->isVisible());
+    BoxCounter counter;
+    window->m_canvas->installEventFilter(&counter);
+    m_app->slotLoadDocFromMemory(xml);
+    QTRY_COMPARE(window->shownFixtures().size(), lights);
+    QVERIFY2(counter.boxes <= 3 * lights, qPrintable(QString::number(counter.boxes)));
+    // And as the show goes: none is left on a fixture that is not there.
+    m_app->clearDocument();
+    QVERIFY(window->shownFixtures().isEmpty());
+}
+
+/* A damaged show's truss, a hundred thousand kilometres off: the floor the rig
+   view rules under everything was more squares than there are numbers for. */
+void Crashes_Test::aPieceFarOffTheStage()
+{
+    MonitorProperties *mp = m_app->doc()->monitorProperties();
+    Truss *truss = mp->addTruss();
+    truss->setLength(3.0f);
+    for (float farSide : { 1.0e8f, -1.0e8f, std::numeric_limits<float>::infinity() })
+    {
+        truss->setOrigin(QVector3D(farSide, 2.0f, 4.0f));
+        StructureStudioView view(m_app->doc(), StructureStudioView::StageKind, 0);
+        view.setPlane(StructureStudioView::Angled);
+        view.resize(400, 300);
+        QVERIFY(!view.grab().isNull());
+    }
+    m_app->clearDocument();
+}
+
+/* Connections, a late universe selected, then a show with fewer: as each new
+   one came, the rows of the last show went, and an editor was made for each. */
+void Crashes_Test::aShowWithFewerUniversesUnderConnections()
+{
+    InputOutputMap *iom = m_app->doc()->inputOutputMap();
+    while (iom->universesCount() < 6)
+        QVERIFY(iom->addUniverse());
+    InputOutputManager *manager = InputOutputManager::instance();
+    QVERIFY(manager != nullptr);
+    QCOMPARE(manager->m_list->count(), 6);
+    manager->selectUniverse(5);
+    QCOMPARE(int(manager->m_editorUniverse), 5);
+
+    QTest::failOnWarning(QRegularExpression(QStringLiteral("out of bounds")));
+    iom->removeAllUniverses();
+    QVERIFY(iom->addUniverse());                    // as a show is read
+    QVERIFY(iom->addUniverse());
+    QCOMPARE(manager->m_list->count(), 2);
+    QVERIFY(iom->addUniverse(4));                   // and those before it, to fill the gap
+    QCOMPARE(manager->m_list->count(), 5);
+    for (int i = 0; i < 5; ++i)
+        QCOMPARE(manager->m_list->item(i)->data(Qt::UserRole).toInt(), i);
+    emit m_app->doc()->loaded();
+    QVERIFY(manager->currentUniverse() < 5);
+    QCOMPARE(manager->m_editorUniverse, manager->currentUniverse());
+    m_app->clearDocument();
 }
 
 QTEST_MAIN(Crashes_Test)

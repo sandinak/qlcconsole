@@ -21,6 +21,7 @@
 #include <QtMath>
 
 #include "housearea.h"
+#include "qlcfile.h"
 
 QString HouseArea::kindToString(int kind)
 {
@@ -123,12 +124,12 @@ bool HouseArea::loadXML(QXmlStreamReader &r, HouseArea &a)
     a.id = at.value(QStringLiteral("ID")).toUInt();
     a.name = at.value(QStringLiteral("Name")).toString();
     a.kind = stringToKind(at.value(QStringLiteral("Kind")).toString());
-    a.x = at.value(QStringLiteral("X")).toFloat();
-    a.y = at.value(QStringLiteral("Y")).toFloat();
-    a.width = qMax(0.1f, at.value(QStringLiteral("W")).toFloat());
-    a.depth = qMax(0.1f, at.value(QStringLiteral("D")).toFloat());
-    a.height = at.value(QStringLiteral("Z")).toFloat();
-    a.backHeight = at.hasAttribute(QStringLiteral("BackZ")) ? at.value(QStringLiteral("BackZ")).toFloat()
+    a.x = float(QLCFile::number(at.value(QStringLiteral("X"))));
+    a.y = float(QLCFile::number(at.value(QStringLiteral("Y"))));
+    a.width = qMax(0.1f, float(QLCFile::number(at.value(QStringLiteral("W")))));
+    a.depth = qMax(0.1f, float(QLCFile::number(at.value(QStringLiteral("D")))));
+    a.height = float(QLCFile::number(at.value(QStringLiteral("Z"))));
+    a.backHeight = at.hasAttribute(QStringLiteral("BackZ")) ? float(QLCFile::number(at.value(QStringLiteral("BackZ"))))
                                                             : a.height;
     if (a.name.isEmpty())
         a.name = defaultName(a.kind);

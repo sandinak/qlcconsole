@@ -300,6 +300,11 @@ public:
     };
     void setBuildHandler(const BuildHandler &handler);
     void clearBuildHandler() { setBuildHandler(BuildHandler()); }
+    /** The title of the window open over the app, one that must be shut
+     *  before anything else is done there ("" none): UNDO waits for it, as
+     *  the keyboard's does. */
+    void setOpenWindow(const std::function<QString()> &title) { m_openWindow = title; }
+    QString openWindow() const { return m_openWindow ? m_openWindow() : QString(); }
     /** Build mode's strip @p strip: its Workbench layer (false: none). */
     bool buildLayerOn(quint32 universe, int strip, BuildLayer *layer) const;
 
@@ -367,6 +372,9 @@ public:
      *  the Timeline's playhead, the Show Tree's cue to cue, an open
      *  effect's swap. */
     bool jogActs(quint32 universe) const;
+    /** A board that confirms its connection has its lights sent again this
+     *  often at most (ms) */
+    static const int kConfirmMs = 1000;
     /** The clock the jog's speed is read from (ms; the tests set it). */
     void setClock(const std::function<qint64()> &clock) { m_clock = clock; }
     /** Tests: the meters read only when meterTick() is called, never on
@@ -845,6 +853,7 @@ private:
     QSet<quint32> m_lampsSwept;
     TimelineHandler m_timeline;
     EditHandler m_edit;
+    std::function<QString()> m_openWindow;
     TypingHandler m_typing;
     bool m_wasTyping = false;
     BuildHandler m_build;
@@ -934,6 +943,10 @@ private:
     QHash<quint32, QElapsedTimer> m_asked;  ///< since the board was last asked for (askedLately())
     int m_askedMs = 10000;
     QHash<quint64, qint64> m_sentAt;    ///< strip faders: when their motor was last sent somewhere (motorAt())
+    /** It confirmed a Mackie Control connection: its lights sent again */
+    void confirmed(quint32 universe);
+    QHash<quint32, qint64> m_confirmedAt;
+    QSet<quint32> m_confirmWaits;       ///< one more to send at the end of that second
     QHash<quint32, int> m_unheard;      ///< a Mackie board back and silent: times asked again (askAgain())
     QHash<quint32, QByteArray> m_names;   ///< the scribble strip's last message
     QHash<quint32, int> m_counter;      ///< 1 beats, 0 time: a board's own choice (else the show's)

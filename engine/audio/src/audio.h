@@ -180,7 +180,10 @@ private:
     /** Instance of an AudioDecoder to perform actual audio decoding */
     AudioDecoder *m_decoder;
     /** output interface to render audio data got from m_decoder */
-    AudioRenderer *m_audio_out;
+    /** Made and let go of on the output timer's thread, asked of on the
+     *  Doc's (a fader, Pause): take it once, then use what was taken. It is
+     *  only ever deleted by the Doc's event loop. */
+    std::atomic<AudioRenderer *> m_audio_out;
     /** Its fade out at the natural end asked for, this play */
     bool m_endFading = false;
     /** Audio device to use for rendering */

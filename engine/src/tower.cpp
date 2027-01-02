@@ -17,6 +17,7 @@
 
 #include "tower.h"
 #include "doc.h"
+#include "qlcfile.h"
 
 #define KXMLTower        QStringLiteral("Tower")
 #define KXMLTowerID      QStringLiteral("ID")
@@ -123,35 +124,35 @@ bool Tower::loadXML(QXmlStreamReader &root)
     QXmlStreamAttributes a = root.attributes();
     if (a.hasAttribute(KXMLTowerID))      m_id      = a.value(KXMLTowerID).toUInt();
     if (a.hasAttribute(KXMLTowerName))    m_name    = a.value(KXMLTowerName).toString();
-    if (a.hasAttribute(KXMLTowerOriginX)) m_originX = a.value(KXMLTowerOriginX).toFloat();
-    if (a.hasAttribute(KXMLTowerOriginY)) m_originY = a.value(KXMLTowerOriginY).toFloat();
-    if (a.hasAttribute(KXMLTowerWidth))   setWidth(a.value(KXMLTowerWidth).toFloat());
-    if (a.hasAttribute(KXMLTowerDepth))   setDepth(a.value(KXMLTowerDepth).toFloat());
-    if (a.hasAttribute(KXMLTowerHeight))  setHeight(a.value(KXMLTowerHeight).toFloat());
+    if (a.hasAttribute(KXMLTowerOriginX)) m_originX = float(QLCFile::number(a.value(KXMLTowerOriginX)));
+    if (a.hasAttribute(KXMLTowerOriginY)) m_originY = float(QLCFile::number(a.value(KXMLTowerOriginY)));
+    if (a.hasAttribute(KXMLTowerWidth))   setWidth(float(QLCFile::number(a.value(KXMLTowerWidth))));
+    if (a.hasAttribute(KXMLTowerDepth))   setDepth(float(QLCFile::number(a.value(KXMLTowerDepth))));
+    if (a.hasAttribute(KXMLTowerHeight))  setHeight(float(QLCFile::number(a.value(KXMLTowerHeight))));
     if (a.hasAttribute(KXMLTowerColor))   m_color   = QColor(a.value(KXMLTowerColor).toString());
     if (a.hasAttribute(KXMLTowerLocked))  m_locked  = (a.value(KXMLTowerLocked).toString() == "true");
     if (a.hasAttribute(KXMLTowerLayerId)) m_layerId = a.value(KXMLTowerLayerId).toUInt();
     if (a.hasAttribute(KXMLTowerGroupId)) m_groupId = a.value(KXMLTowerGroupId).toUInt();
-    if (a.hasAttribute(KXMLTowerRotation)) setRotation(a.value(KXMLTowerRotation).toFloat());
+    if (a.hasAttribute(KXMLTowerRotation)) setRotation(float(QLCFile::number(a.value(KXMLTowerRotation))));
     m_faces = a.hasAttribute(QStringLiteral("Faces"));
     if (m_faces)
         setFacesSides(a.value(QStringLiteral("Faces")).toInt());
     if (a.hasAttribute(QStringLiteral("FacesColour")))
         setFacesColour(QColor(a.value(QStringLiteral("FacesColour")).toString()));
     if (a.hasAttribute(QStringLiteral("FacesFrom")))
-        m_facesFrom = a.value(QStringLiteral("FacesFrom")).toFloat();
+        m_facesFrom = float(QLCFile::number(a.value(QStringLiteral("FacesFrom"))));
     if (a.hasAttribute(QStringLiteral("FacesTo")))
-        m_facesTo = a.value(QStringLiteral("FacesTo")).toFloat();
+        m_facesTo = float(QLCFile::number(a.value(QStringLiteral("FacesTo"))));
     m_facesPattern = a.value(QStringLiteral("FacesPattern")).toString();
     if (a.hasAttribute(QStringLiteral("FacesPatternOpacity")))
-        setFacesPatternOpacity(a.value(QStringLiteral("FacesPatternOpacity")).toFloat());
+        setFacesPatternOpacity(float(QLCFile::number(a.value(QStringLiteral("FacesPatternOpacity")))));
 
     m_shelves.clear();
     while (root.readNextStartElement())
     {
         if (root.name() == KXMLTowerShelf)
         {
-            m_shelves.append(root.attributes().value(KXMLTowerShelfZ).toFloat());
+            m_shelves.append(float(QLCFile::number(root.attributes().value(KXMLTowerShelfZ))));
             root.skipCurrentElement();
         }
         else

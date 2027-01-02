@@ -39,6 +39,10 @@ private slots:
     void aCurtainLeftOpen();
     /** A hit fired from the Run tab and left on. */
     void aHitLeftOn();
+    /** Run in a window of its own, a cue picked there. */
+    void runInAWindowOfItsOwn();
+    /** Focus Mode on, its lights to be put back. */
+    void focusModeLeftOn();
     /** Every tab shown once and every window of the menus open. */
     void everyWindowOpen();
 

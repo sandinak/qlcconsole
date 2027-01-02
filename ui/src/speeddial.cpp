@@ -279,7 +279,9 @@ void SpeedDial::updateTapTimer()
         connect(m_tapTickTimer, SIGNAL(timeout()), this, SLOT(slotTapTimeout()));
     }
 
-    if (m_tapTickTimer)
+    /* Too short to be seen, or no length at all (Function::defaultSpeed()
+       is -1 here, of which Qt makes a millisecond): no blink, no timer. */
+    if (m_tapTickTimer && m_value > MIN_FLASH_TIME)
     {
         m_tapTickTimer->setInterval(m_value);
         // Limit m_tapTickElapseTimer's interval to 20/200ms for nice effect
@@ -288,8 +290,7 @@ void SpeedDial::updateTapTimer()
         else
             m_tapTickElapseTimer->setInterval(m_value / 3);
 
-        if (m_tapTickTimer->interval() > 0)
-            m_tapTickTimer->start();
+        m_tapTickTimer->start();
     }
 }
 

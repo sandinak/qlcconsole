@@ -26,6 +26,7 @@
 #include "monitorproperties.h"
 #include "focusobservation.h"
 #include "programmercontroller.h"
+#include "qlcfile.h"
 #include "venuecorrections.h"
 #include "aimsolver.h"
 #include "doc.h"
@@ -108,13 +109,13 @@ bool FocusObservation::loadXML(QXmlStreamReader &root)
     fixtureId = fid;
     if (a.hasAttribute(QStringLiteral("Target")))
         targetId = a.value(QStringLiteral("Target")).toUInt();
-    point = QVector3D(a.value(QStringLiteral("X")).toFloat() / 1000.0f,
-                      a.value(QStringLiteral("Y")).toFloat() / 1000.0f,
-                      a.value(QStringLiteral("Z")).toFloat() / 1000.0f);
-    panDeg = a.value(QStringLiteral("Pan")).toFloat();
-    tiltDeg = a.value(QStringLiteral("Tilt")).toFloat();
-    panOffsetDeg = a.value(QStringLiteral("PanOffset")).toFloat();
-    tiltOffsetDeg = a.value(QStringLiteral("TiltOffset")).toFloat();
+    point = QVector3D(float(QLCFile::number(a.value(QStringLiteral("X")))) / 1000.0f,
+                      float(QLCFile::number(a.value(QStringLiteral("Y")))) / 1000.0f,
+                      float(QLCFile::number(a.value(QStringLiteral("Z")))) / 1000.0f);
+    panDeg = float(QLCFile::number(a.value(QStringLiteral("Pan"))));
+    tiltDeg = float(QLCFile::number(a.value(QStringLiteral("Tilt"))));
+    panOffsetDeg = float(QLCFile::number(a.value(QStringLiteral("PanOffset"))));
+    tiltOffsetDeg = float(QLCFile::number(a.value(QStringLiteral("TiltOffset"))));
     source = stringToSource(a.value(QStringLiteral("Source")).toString());
     if (a.hasAttribute(QStringLiteral("When")))
         when = QDateTime::fromString(a.value(QStringLiteral("When")).toString(), Qt::ISODate);

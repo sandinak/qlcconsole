@@ -399,16 +399,16 @@ bool VCXYPadFixture::loadXML(QXmlStreamReader &root)
             if (axis == KXMLQLCVCXYPadFixtureAxisX)
             {
                 if (rev == KXMLQLCTrue)
-                    setX(min.toDouble(), max.toDouble(), true);
+                    setX(QLCFile::number(min), QLCFile::number(max), true);
                 else
-                    setX(min.toDouble(), max.toDouble(), false);
+                    setX(QLCFile::number(min), QLCFile::number(max), false);
             }
             else if (axis == KXMLQLCVCXYPadFixtureAxisY)
             {
                 if (rev == KXMLQLCTrue)
-                    setY(min.toDouble(), max.toDouble(), true);
+                    setY(QLCFile::number(min), QLCFile::number(max), true);
                 else
-                    setY(min.toDouble(), max.toDouble(), false);
+                    setY(QLCFile::number(min), QLCFile::number(max), false);
             }
             else
             {

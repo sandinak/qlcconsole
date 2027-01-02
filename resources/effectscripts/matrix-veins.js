@@ -16,7 +16,7 @@
 */
 (function() {
     var effect = new Object;
-    effect.apiVersion  = 1;
+    effect.apiVersion  = 2;
     effect.name        = "Matrix Veins";
     effect.description = "Lightning veins rise slowly, near and far, swaying as they climb";
     effect.author      = "qlcconsole";

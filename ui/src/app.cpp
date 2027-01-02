@@ -1028,6 +1028,18 @@ void App::init()
            the strips are the Workbench's layers, SEL selects a row, UNDO is
            Build's, SHIFT + F1 / F2 add a scene / an EFX. */
         BoardTransport *bt = m_doc->controlMap() != nullptr ? m_doc->controlMap()->transport() : nullptr;
+        if (bt != nullptr)
+            bt->setOpenWindow([app = QPointer<App>(this)]() {
+                if (app.isNull())
+                    return QString();
+                // Not a list a field drops down (the command line's, as one types).
+                if (qobject_cast<QMenu *>(QApplication::activePopupWidget()) != nullptr)
+                    return tr("the open menu");
+                const QWidget *w = dialogOnTop();
+                if (w == nullptr)
+                    return QString();
+                return w->windowTitle().isEmpty() ? tr("the question on screen") : w->windowTitle();
+            });
         if (Workbench *bench = pm->workbench(); bench != nullptr && bt != nullptr)
         {
             QPointer<Workbench> b(bench);
@@ -1630,6 +1642,21 @@ void App::init()
     // QLC_FSPOT_PROBE=1: the follow spot's stick, said once a second.
     if (qEnvironmentVariableIntValue("QLC_FSPOT_PROBE") == 1)
         startFollowSpotProbe();
+
+    oneActionPerPress();
+}
+
+void App::oneActionPerPress()
+{
+    // Undo, Redo and a zoom go on while their keys are held.
+    QList<QKeySequence> walk = QKeySequence::keyBindings(QKeySequence::Undo) + QKeySequence::keyBindings(QKeySequence::Redo)
+            + QKeySequence::keyBindings(QKeySequence::ZoomIn) + QKeySequence::keyBindings(QKeySequence::ZoomOut);
+    walk << QKeySequence(Qt::CTRL | Qt::Key_Left) << QKeySequence(Qt::CTRL | Qt::Key_Right);
+    // Every other one is done once: ⌘1 held down made a scene for each repeat,
+    // and a lock went on and off.
+    for (QAction *action : findChildren<QAction *>())
+        if (!walk.contains(action->shortcut()))
+            action->setAutoRepeat(false);
 }
 
 void App::startFollowSpotProbe()
@@ -5134,6 +5161,13 @@ void App::commitTyping()
     if (!list.isNull())
     {
         field->clearFocus();
+        /* The list's page renames its thing a moment later, once the row is
+           closed: now, or the save (and a quit after it) went without the
+           name. Not in Operate, where the page may ask first: a save a
+           signal asked for waits for nobody. */
+        for (QPointer<QWidget> page = list.data(); !page.isNull() && page != this && m_doc->mode() != Doc::Operate;
+             page = page->parentWidget())
+            QCoreApplication::sendPostedEvents(page, QEvent::MetaCall);
         if (!field.isNull() && field->isVisible())
             field->setFocus(Qt::ActiveWindowFocusReason);
         else if (!list.isNull() && QApplication::focusWidget() == nullptr)
@@ -9888,8 +9922,10 @@ void App::openContextWindow(QWidget *context, const QString &tabLabel)
 void App::slotReattachContext()
 {
     DetachedContext *window = qobject_cast<DetachedContext *>(sender());
+    QWidget *context = window != nullptr ? window->centralWidget() : nullptr;
+    if (context == nullptr)         // nothing in it to put back
+        return;
 
-    QWidget *context = window->centralWidget();
     int tabIndex = context->property("tabIndex").toInt();
     QIcon tabIcon = context->property("tabIcon").value<QIcon>();
     QString tabLabel = context->property("tabLabel").toString();
@@ -10553,8 +10589,19 @@ bool App::loadXML(QXmlStreamReader& doc, bool goToConsole, bool fromMemory)
                                 // interactive detach in slotDetachContext()).
                                 m_tab->removeTab(t);
                             }
-                            DetachedContext *dw = new DetachedContext(this);
-                            dw->setCentralWidget(w);
+                            /* In a window of its own already, and put away by
+                               the view: that window. A second one took the
+                               page out of it and left it up, empty. */
+                            DetachedContext *dw = nullptr;
+                            foreach (DetachedContext *up, findChildren<DetachedContext *>())
+                                if (up->centralWidget() == w)
+                                    dw = up;
+                            if (dw == nullptr)
+                            {
+                                dw = new DetachedContext(this);
+                                dw->setCentralWidget(w);
+                                connect(dw, SIGNAL(closing()), this, SLOT(slotReattachContext()));
+                            }
                             if (!geo.isEmpty())
                                 dw->restoreGeometry(geo);
                             else
@@ -10568,7 +10615,6 @@ bool App::loadXML(QXmlStreamReader& doc, bool goToConsole, bool fromMemory)
                             AppUtil::ensureWindowOnScreen(dw);
                             dw->show();
                             w->show();
-                            connect(dw, SIGNAL(closing()), this, SLOT(slotReattachContext()));
                             break;
                         }
                     }
@@ -10942,6 +10988,11 @@ QWidget *App::openOnTop()
 {
     if (QWidget *menu = QApplication::activePopupWidget())
         return menu;
+    return dialogOnTop();
+}
+
+QWidget *App::dialogOnTop()
+{
     if (QWidget *dialog = QApplication::activeModalWidget())
         return dialog;
     // Not modal, yet what opened it waits for it (Fixture Properties).

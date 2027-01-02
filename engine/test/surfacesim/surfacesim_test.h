@@ -153,6 +153,8 @@ private slots:
     void theLampCheckReadsTheBoard();
     /** Align: a full backup first, then each lamp under its own button;
      *  Undo Align puts the factory order back (and keeps the aligned one). */
+    /** A board that answers each question just in time holds the keys up only so long */
+    void aSlowBoardIsNotWaitedForForever();
     void alignBacksUpAndUndoRestores();
     /** In Operate nothing is written unless the person confirmed. */
     void aWriteIsRefusedInOperate();
@@ -360,6 +362,7 @@ private slots:
        for a hazard's or a muted layer, never in the Board Log, never
        waiting for a frame being built; dark again back in Cues. */
     void aStripsMeterIsWhatItsLayerPutsOutNow();
+    void undoWaitsForAnOpenWindow();
     void aHitsMeterLastsAsLongAsItsLights();
     void theHitFireHitTakesNextIsNamedOnItsStripAndTheDisplay();
     void outputsPutsTheEffectOnTheFadersAndTheJogSwapsIt();

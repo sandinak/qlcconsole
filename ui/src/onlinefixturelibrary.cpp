@@ -20,13 +20,13 @@
 #include <QStandardPaths>
 #include <QNetworkRequest>
 #include <QNetworkReply>
-#include <QSaveFile>
 #include <QSettings>
 #include <QFileInfo>
 #include <QDateTime>
 #include <QDir>
 
 #include "onlinefixturelibrary.h"
+#include "qlcfile.h"
 
 #define SETTINGS_ENABLED "FixtureLibrary/searchOnline"
 #define DEFAULT_INDEX_URL \
@@ -145,12 +145,7 @@ void OnlineFixtureLibrary::slotIndexFinished()
         return;
     }
     QDir().mkpath(QFileInfo(cacheFile()).absolutePath());
-    QSaveFile out(cacheFile());
-    if (out.open(QIODevice::WriteOnly))
-    {
-        out.write(data);
-        out.commit();
-    }
+    QLCFile::writeWhole(cacheFile(), data);
     m_lastError.clear();
     emit indexReady();
 }
