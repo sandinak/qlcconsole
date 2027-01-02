@@ -63,7 +63,7 @@ private slots:
     void pictures();
 
 private:
-    /** A production "Macbeth" with a list Act One of four cues. */
+    /** A production "The Harbour Light" with a list Act One of four cues. */
     void makeShow();
 
     App *m_app = nullptr;
